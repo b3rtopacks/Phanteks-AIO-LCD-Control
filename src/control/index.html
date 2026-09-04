@@ -134,6 +134,41 @@
           </p>
         </fieldset>
 
+        <!-- Weather -->
+        <fieldset class="group">
+          <legend>Weather</legend>
+
+          <label class="row check">
+            <input type="checkbox" id="weather-enabled" />
+            <span>Enable weather widgets</span>
+          </label>
+
+          <div id="weather-options" hidden>
+            <div class="row">
+              <span class="key">Place</span>
+              <div class="file-row">
+                <input type="text" id="weather-query" placeholder="City name, e.g. Bloomington" />
+                <button class="btn" id="btn-find-place">Find</button>
+              </div>
+            </div>
+            <div class="row" id="weather-results-row" hidden>
+              <span class="key">Matches</span>
+              <select id="weather-results"></select>
+            </div>
+            <div class="row">
+              <span class="key">Using</span>
+              <span id="weather-place">—</span>
+            </div>
+          </div>
+
+          <p class="hint">
+            The only outbound network request in this app, and it is off unless you
+            turn it on. It sends nothing but the coordinates you look up — no IP
+            geolocation — and refreshes every 15 minutes. Data from Open-Meteo;
+            no account or API key.
+          </p>
+        </fieldset>
+
         <!-- Display -->
         <fieldset class="group">
           <legend>Display</legend>

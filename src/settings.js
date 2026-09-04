@@ -57,6 +57,20 @@ const DEFAULTS = {
     widgets: ['clock', 'cpuTemp', 'gpuTemp', 'ram'],
   },
 
+  /**
+   * Weather, off by default.
+   *
+   * The ONLY outbound network access in the app. Sends nothing but the
+   * coordinates you looked up - no IP geolocation, which would hand a third
+   * party your location without asking. Refreshed every 15 minutes.
+   */
+  weather: {
+    enabled: false,
+    place: '',
+    latitude: null,
+    longitude: null,
+  },
+
   brightness: 100,
   /** JPEG quality for streamed frames. Lower = smaller = higher frame rate. */
   quality: 80,
@@ -88,6 +102,11 @@ function merge(defaults, loaded) {
       out[key] = merge(fallback, value);
     } else if (value === undefined || value === null) {
       out[key] = fallback;
+    } else if (fallback === null) {
+      // A null default carries no type to enforce. Without this, "optional
+      // number" fields (weather coordinates) were discarded on every load,
+      // because typeof null is 'object' and never matches a number.
+      out[key] = value;
     } else if (typeof value === typeof fallback) {
       out[key] = value;
     } else {

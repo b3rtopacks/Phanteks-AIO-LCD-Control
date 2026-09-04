@@ -164,6 +164,65 @@
         };
       },
     },
+    /* ---- weather: present only when enabled and a place is set ---- */
+    {
+      id: 'weather',
+      label: 'Weather',
+      icon: 'thermometer',
+      build: ({ sensors, settings }) => {
+        const w = sensors && sensors.weather;
+        if (!w || w.tempC == null) return null;
+        const t = temp(w.tempC, settings.units);
+        return {
+          label: '',
+          value: n(t.value),
+          unit: t.unit,
+          sub: w.condition,
+        };
+      },
+    },
+    {
+      id: 'weatherFeels',
+      label: 'Weather — feels like',
+      icon: 'thermometer',
+      build: ({ sensors, settings }) => {
+        const w = sensors && sensors.weather;
+        if (!w || w.feelsLikeC == null) return null;
+        const t = temp(w.feelsLikeC, settings.units);
+        return { label: 'FEELS', value: n(t.value), unit: t.unit };
+      },
+    },
+    {
+      id: 'humidity',
+      label: 'Humidity',
+      icon: 'thermometer',
+      build: ({ sensors }) => {
+        const w = sensors && sensors.weather;
+        if (!w || w.humidity == null) return null;
+        return { label: 'HUMIDITY', value: n(w.humidity), unit: '%' };
+      },
+    },
+    {
+      id: 'wind',
+      label: 'Wind',
+      icon: 'power',
+      build: ({ sensors }) => {
+        const w = sensors && sensors.weather;
+        if (!w || w.windKph == null) return null;
+        return { label: 'WIND', value: n(w.windKph), unit: 'km/h' };
+      },
+    },
+    {
+      id: 'location',
+      label: 'Location',
+      icon: 'location',
+      build: ({ sensors }) => {
+        const w = sensors && sensors.weather;
+        if (!w || !w.place) return null;
+        // Just the town; the full "Town, Region, Country" is too long here.
+        return { label: '', value: w.place.split(',')[0].trim(), unit: '', wide: true };
+      },
+    },
   ];
 
   const byId = new Map(WIDGETS.map((w) => [w.id, w]));

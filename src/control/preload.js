@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld('control', {
   /** Available theme folder names. */
   listThemes: () => ipcRenderer.invoke('themes:list'),
 
+  /** Resolve a typed place name to coordinates (Open-Meteo geocoding). */
+  searchPlace: (query) => ipcRenderer.invoke('weather:search', query),
+
   /** Native file picker for images, GIFs and video. Returns a path or null. */
   pickMedia: () => ipcRenderer.invoke('media:pick'),
 

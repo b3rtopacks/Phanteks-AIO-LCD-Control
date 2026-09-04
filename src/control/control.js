@@ -38,6 +38,7 @@ function render() {
   el('sensor-mem').checked = !!settings.sensors.memory;
   el('sensor-disk').checked = settings.sensors.disk !== false;
   renderWidgetPicker();
+  renderWeather();
 
   el('brightness').value = settings.brightness;
   el('brightness-out').value = settings.brightness;
@@ -98,6 +99,71 @@ function renderWidgetPicker() {
   );
 }
 
+/** Reflect weather settings, including the place already resolved. */
+function renderWeather() {
+  const w = settings.weather || {};
+  el('weather-enabled').checked = w.enabled === true;
+  el('weather-options').hidden = w.enabled !== true;
+  el('weather-place').textContent =
+    w.place && w.latitude != null ? w.place : 'no place set';
+}
+
+/**
+ * Look up a place and offer the matches.
+ *
+ * Deliberately explicit rather than automatic: nothing leaves the machine until
+ * this button is pressed, and the user picks which match to use.
+ */
+async function findPlace() {
+  const query = el('weather-query').value.trim();
+  if (query.length < 2) return;
+
+  const button = el('btn-find-place');
+  button.disabled = true;
+  button.textContent = 'Finding…';
+
+  try {
+    const results = await window.control.searchPlace(query);
+    const row = el('weather-results-row');
+    const select = el('weather-results');
+
+    if (!results.length) {
+      row.hidden = true;
+      el('weather-place').textContent = 'no matches — try just the city name';
+      return;
+    }
+
+    select.replaceChildren(
+      ...results.map((r, i) => {
+        const option = document.createElement('option');
+        option.value = String(i);
+        option.textContent = r.label;
+        return option;
+      })
+    );
+    row.hidden = false;
+
+    const use = (index) => {
+      const r = results[index];
+      if (!r) return;
+      patch({
+        weather: {
+          ...settings.weather,
+          place: r.label,
+          latitude: r.latitude,
+          longitude: r.longitude,
+        },
+      });
+    };
+
+    select.onchange = (e) => use(Number(e.target.value));
+    use(0); // first match is the most likely one
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Find';
+  }
+}
+
 /* ---------- persistence ---------- */
 
 async function patch(update) {
@@ -131,6 +197,14 @@ function wire() {
   el('media-loop').addEventListener('change', (e) =>
     patch({ media: { ...settings.media, loop: e.target.checked } })
   );
+  el('weather-enabled').addEventListener('change', (e) =>
+    patch({ weather: { ...settings.weather, enabled: e.target.checked } })
+  );
+  el('btn-find-place').addEventListener('click', findPlace);
+  el('weather-query').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') findPlace();
+  });
+
   el('overlay-enabled').addEventListener('change', (e) =>
     patch({ overlay: { ...settings.overlay, enabled: e.target.checked } })
   );

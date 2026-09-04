@@ -23,6 +23,7 @@ const { LcdDisplay, WIDTH, HEIGHT } = require('./display');
 const { Sensors } = require('./sensors');
 const { Settings } = require('./settings');
 const { transcodeForPanel, isPlayable } = require('./video');
+const { Weather, geocode, placeLabel } = require('./weather');
 
 const THEMES_DIR = path.join(__dirname, '..', 'themes');
 const ICON_PATH = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -44,6 +45,7 @@ let offscreen = null;
 let control = null;
 let tray = null;
 let sensors = null;
+let weather = null;
 let settings = null;
 let sensorTimer = null;
 let statusTimer = null;
@@ -210,10 +212,31 @@ async function onPaint(_event, _dirty, image) {
     lastError = null;
 
     sendPreview(jpeg);
+    dumpFrame(jpeg);
   } catch (err) {
     logFrameError(err.message);
   } finally {
     sending = false;
+  }
+}
+
+/**
+ * With AIO_LCD_DUMP=1, save the first few frames to userData/frames.
+ *
+ * The only way to be certain what reached the panel is to look at the bytes we
+ * sent. Logs say a frame went out; they cannot say what was drawn on it.
+ */
+let framesDumped = 0;
+
+function dumpFrame(jpeg) {
+  if (!process.env.AIO_LCD_DUMP || framesDumped >= 3) return;
+  try {
+    const dir = path.join(app.getPath('userData'), 'frames');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `frame-${framesDumped}.jpg`), jpeg);
+    framesDumped++;
+  } catch {
+    // Diagnostics must never break rendering.
   }
 }
 
@@ -496,9 +519,15 @@ function broadcastStatus() {
 
 async function startSensorLoop() {
   sensors = new Sensors();
+  weather = new Weather();
   const tick = async () => {
     try {
-      const reading = JSON.parse(JSON.stringify(await sensors.read()));
+      const [raw, current] = await Promise.all([
+        sensors.read(),
+        weather.read(settings.values.weather),
+      ]);
+      raw.weather = current;
+      const reading = JSON.parse(JSON.stringify(raw));
       lastReading = reading;
       if (offscreen && !offscreen.isDestroyed()) {
         offscreen.webContents.send('sensors', reading);
@@ -552,6 +581,18 @@ function registerIpc() {
   });
 
   ipcMain.handle('themes:list', () => listThemes());
+
+  // Resolve a typed place name to coordinates. Nothing is sent anywhere until
+  // the user asks for this, and only the query itself goes out.
+  ipcMain.handle('weather:search', async (_event, query) => {
+    try {
+      const results = await geocode(query);
+      return results.map((r) => ({ ...r, label: placeLabel(r) }));
+    } catch (err) {
+      logToFile('weather search failed: ' + err.message);
+      return [];
+    }
+  });
 
   ipcMain.handle('media:pick', async () => {
     const result = await dialog.showOpenDialog(control, {
