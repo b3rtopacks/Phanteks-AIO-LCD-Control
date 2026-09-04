@@ -40,14 +40,22 @@ const DEFAULTS = {
   },
 
   /**
-   * Draw readouts over the chosen media.
+   * Widgets drawn over the chosen image or video.
    *
    * Costly for animated media: the panel plays video and GIFs from its own
    * decoder, and we cannot draw on frames it renders itself. Enabling this
    * forces those back to frame streaming, which is slower and can flicker.
    * Still images are unaffected - they have no frame rate to lose.
+   *
+   * `widgets` holds ids from the shared catalogue (themes/_shared/widget-defs.js);
+   * order here is the order they appear on screen.
    */
-  overlayReadouts: false,
+  overlay: {
+    enabled: false,
+    position: 'bottom', // top | bottom
+    size: 'medium', // small | medium | large
+    widgets: ['clock', 'cpuTemp', 'gpuTemp', 'ram'],
+  },
 
   brightness: 100,
   /** JPEG quality for streamed frames. Lower = smaller = higher frame rate. */

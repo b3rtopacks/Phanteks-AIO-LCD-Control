@@ -69,14 +69,37 @@
               <span>Loop video</span>
             </label>
             <label class="row check">
-              <input type="checkbox" id="overlay-readouts" />
-              <span>Show readouts over media</span>
+              <input type="checkbox" id="overlay-enabled" />
+              <span>Show widgets over media</span>
             </label>
+
+            <div id="overlay-options" hidden>
+              <div class="row">
+                <span class="key">Widgets</span>
+                <div class="checks" id="widget-list"></div>
+              </div>
+              <label class="row">
+                <span class="key">Position</span>
+                <select id="overlay-position">
+                  <option value="bottom">Bottom</option>
+                  <option value="top">Top</option>
+                </select>
+              </label>
+              <label class="row">
+                <span class="key">Size</span>
+                <select id="overlay-size">
+                  <option value="small">Small</option>
+                  <option value="medium">Medium</option>
+                  <option value="large">Large</option>
+                </select>
+              </label>
+            </div>
+
             <p class="hint">
               Video and GIFs play from the panel's own decoder — full frame rate,
-              perfectly smooth. Turning on readouts means we have to draw the
-              frames ourselves, so animated media drops to streaming and gets
-              slower. Still images are unaffected.
+              perfectly smooth. Widgets mean we have to draw the frames ourselves,
+              so animated media drops to streaming and gets slower. Still images
+              are unaffected.
             </p>
           </div>
         </fieldset>
@@ -175,6 +198,7 @@
       <button class="btn danger" id="btn-quit">Quit</button>
     </footer>
 
+    <script src="../../themes/_shared/widget-defs.js"></script>
     <script src="control.js"></script>
   </body>
 </html>

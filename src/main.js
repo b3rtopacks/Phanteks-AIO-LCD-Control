@@ -267,11 +267,11 @@ async function applyContent() {
     mode === 'media' &&
     media.path &&
     isPlayable(media.path) &&
-    !settings.values.overlayReadouts;
+    !(settings.values.overlay && settings.values.overlay.enabled);
   logToFile(
     `applyContent: mode=${mode} path=${media.path || '(none)'} ` +
       `playable=${media.path ? isPlayable(media.path) : false} ` +
-      `overlay=${!!settings.values.overlayReadouts} native=${!!wantsNative}`
+      `overlay=${!!(settings.values.overlay && settings.values.overlay.enabled)} native=${!!wantsNative}`
   );
 
   if (!wantsNative) {

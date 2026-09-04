@@ -83,43 +83,21 @@ function renderMedia(settings) {
   }
 }
 
-Panel.onData(({ sensors, settings, now }) => {
-  renderMedia(settings);
+Panel.onData((data) => {
+  renderMedia(data.settings);
 
-  const show = settings.overlayReadouts === true;
-  overlay.hidden = !show;
-  if (!show) return;
+  const cfg = data.settings.overlay || {};
+  overlay.hidden = cfg.enabled !== true;
+  if (overlay.hidden) return;
 
-  Panel.renderIcons(overlay);
+  // Position and size are plain classes so the CSS stays declarative.
+  overlay.className =
+    'overlay ' + (cfg.position === 'top' ? 'top' : 'bottom') + ' ' + (cfg.size || 'medium');
 
-  const c = Panel.clock(now);
-  el('time').textContent = c.time;
-  el('ampm').textContent = c.ampm;
-  el('day').textContent = c.date;
+  // Sensor-backed widgets need a reading; clock and date do not.
+  const ids = data.sensors
+    ? cfg.widgets || []
+    : (cfg.widgets || []).filter((id) => id === 'clock' || id === 'date');
 
-  el('stat-cpu').hidden = settings.sensors.cpu === false;
-  el('stat-gpu').hidden = settings.sensors.gpu === false;
-  el('stat-mem').hidden = settings.sensors.memory === false;
-
-  if (!sensors) return;
-
-  const cpuTemp = Panel.temp(sensors.cpu.tempC, settings.units);
-  if (cpuTemp.value != null) {
-    el('cpu-val').textContent = Panel.num(cpuTemp.value);
-    el('cpu-unit').textContent = cpuTemp.unit;
-  } else {
-    el('cpu-val').textContent = Panel.num(sensors.cpu.usagePct) ?? '--';
-    el('cpu-unit').textContent = '%';
-  }
-  Panel.severity(el('stat-cpu'), sensors.cpu.tempC ?? sensors.cpu.usagePct, 75, 90);
-
-  if (sensors.gpu) {
-    const g = Panel.temp(sensors.gpu.tempC, settings.units);
-    el('gpu-val').textContent = Panel.num(g.value) ?? '--';
-    el('gpu-unit').textContent = g.unit;
-    Panel.severity(el('stat-gpu'), sensors.gpu.tempC, 70, 83);
-  }
-
-  el('mem-val').textContent = Panel.num(sensors.memory.usagePct) ?? '--';
-  Panel.severity(el('stat-mem'), sensors.memory.usagePct, 80, 93);
+  Panel.renderWidgetBar(overlay, ids, data);
 });

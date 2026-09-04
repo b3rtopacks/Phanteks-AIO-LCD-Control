@@ -37,7 +37,7 @@ function render() {
   el('sensor-gpu').checked = !!settings.sensors.gpu;
   el('sensor-mem').checked = !!settings.sensors.memory;
   el('sensor-disk').checked = settings.sensors.disk !== false;
-  el('overlay-readouts').checked = settings.overlayReadouts === true;
+  renderWidgetPicker();
 
   el('brightness').value = settings.brightness;
   el('brightness-out').value = settings.brightness;
@@ -52,6 +52,50 @@ function render() {
 
   // The CPU-temperature caveat is only worth showing if CPU is on display.
   el('cpu-temp-note').hidden = !settings.sensors.cpu;
+}
+
+/**
+ * Build the widget picker from the shared catalogue.
+ *
+ * The catalogue (themes/_shared/widget-defs.js) is loaded by this window too,
+ * so adding a widget there makes it appear here automatically - the theme and
+ * the settings UI cannot drift apart.
+ */
+function renderWidgetPicker() {
+  const overlay = settings.overlay || {};
+  el('overlay-enabled').checked = overlay.enabled === true;
+  el('overlay-options').hidden = overlay.enabled !== true;
+  el('overlay-position').value = overlay.position || 'bottom';
+  el('overlay-size').value = overlay.size || 'medium';
+
+  const chosen = new Set(overlay.widgets || []);
+  const list = el('widget-list');
+  const catalogue = (window.WidgetDefs && window.WidgetDefs.list()) || [];
+
+  list.replaceChildren(
+    ...catalogue.map((w) => {
+      const label = document.createElement('label');
+      label.className = 'check';
+
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = chosen.has(w.id);
+      box.addEventListener('change', () => {
+        // Rebuild from the catalogue so on-screen order stays stable no matter
+        // which order the boxes were ticked in.
+        const next = catalogue
+          .map((c) => c.id)
+          .filter((id) => (id === w.id ? box.checked : chosen.has(id)));
+        patch({ overlay: { ...settings.overlay, widgets: next } });
+      });
+
+      const text = document.createElement('span');
+      text.textContent = w.label;
+
+      label.append(box, text);
+      return label;
+    })
+  );
 }
 
 /* ---------- persistence ---------- */
@@ -87,8 +131,14 @@ function wire() {
   el('media-loop').addEventListener('change', (e) =>
     patch({ media: { ...settings.media, loop: e.target.checked } })
   );
-  el('overlay-readouts').addEventListener('change', (e) =>
-    patch({ overlayReadouts: e.target.checked })
+  el('overlay-enabled').addEventListener('change', (e) =>
+    patch({ overlay: { ...settings.overlay, enabled: e.target.checked } })
+  );
+  el('overlay-position').addEventListener('change', (e) =>
+    patch({ overlay: { ...settings.overlay, position: e.target.value } })
+  );
+  el('overlay-size').addEventListener('change', (e) =>
+    patch({ overlay: { ...settings.overlay, size: e.target.value } })
   );
 
   const sensorIds = {

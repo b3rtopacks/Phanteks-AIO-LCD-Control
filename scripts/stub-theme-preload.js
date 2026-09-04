@@ -6,10 +6,22 @@ const { contextBridge } = require('electron');
 const SETTINGS = {
   mode: 'theme',
   theme: 'default',
-  media: { path: '', kind: '', fit: 'cover', loop: true, muted: true },
+  // Forward slashes: single backslashes here would be read as JS escapes.
+  media: {
+    path: 'C:/Users/Daryl/Downloads/images.jpg',
+    kind: '',
+    fit: 'cover',
+    loop: true,
+    muted: true,
+  },
   units: 'C',
   sensors: { cpu: true, gpu: true, memory: true, disk: true },
-  overlayReadouts: true,
+  overlay: {
+    enabled: true,
+    position: 'bottom',
+    size: 'medium',
+    widgets: ['clock', 'cpuTemp', 'gpuTemp', 'gpuPower', 'ram', 'disk'],
+  },
   brightness: 100,
   quality: 80,
 };

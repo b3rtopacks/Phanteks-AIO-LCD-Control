@@ -118,6 +118,64 @@
     };
   }
 
+  /* ---------- widget bar ---------- */
+
+  /**
+   * Draw a row of widgets from the catalogue.
+   *
+   * Rebuilt on each call rather than diffed: a handful of small tiles is
+   * nothing to re-create, and it keeps ordering and hiding trivially correct.
+   * A widget whose source is missing returns null from build() and is simply
+   * skipped, so an absent GPU leaves a tidy row rather than a gap.
+   */
+  function renderWidgetBar(container, ids, data) {
+    if (!container || !window.WidgetDefs) return;
+
+    const tiles = [];
+    for (const id of ids || []) {
+      const def = window.WidgetDefs.get(id);
+      if (!def) continue;
+
+      let out = null;
+      try {
+        out = def.build(data);
+      } catch {
+        out = null; // one bad widget must not blank the row
+      }
+      if (!out) continue;
+
+      const tile = document.createElement('div');
+      tile.className = 'wtile';
+      if (out.wide) tile.classList.add('wide');
+      if (out.level != null && Number.isFinite(out.level)) {
+        if (out.hot != null && out.level >= out.hot) tile.classList.add('hot');
+        else if (out.warn != null && out.level >= out.warn) tile.classList.add('warn');
+      }
+
+      const head = document.createElement('div');
+      head.className = 'wkey';
+      const labelText = out.label === undefined ? def.label : out.label;
+      head.innerHTML = `${icon(def.icon)}<span>${labelText}</span>`;
+
+      const val = document.createElement('div');
+      val.className = 'wval';
+      val.innerHTML =
+        `<span class="wnum">${out.value}</span>` +
+        (out.unit ? `<span class="wunit">${out.unit}</span>` : '');
+
+      tile.append(head, val);
+
+      if (out.sub) {
+        const sub = document.createElement('div');
+        sub.className = 'wsub';
+        sub.textContent = out.sub;
+        tile.appendChild(sub);
+      }
+      tiles.push(tile);
+    }
+    container.replaceChildren(...tiles);
+  }
+
   /* ---------- wiring ---------- */
 
   /**
@@ -166,5 +224,7 @@
     paint();
   }
 
-  window.Panel = { onData, icon, renderIcons, temp, num, ring, bar, severity, clock };
+  window.Panel = {
+    onData, icon, renderIcons, temp, num, ring, bar, severity, clock, renderWidgetBar,
+  };
 })();

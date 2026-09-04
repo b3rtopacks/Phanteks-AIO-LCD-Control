@@ -1,0 +1,177 @@
+'use strict';
+/*
+ * The widget catalogue.
+ *
+ * One definition per readout, shared by the themes that draw widgets and by the
+ * settings UI that lists them - so a widget added here appears in both without
+ * touching either.
+ *
+ * Each widget turns a sensor reading into a small, uniform shape:
+ *
+ *   { icon, label, value, unit, sub, level }
+ *
+ * `level` is a raw Celsius or percentage figure used only for warn/hot
+ * colouring, kept separate from `value` so unit conversion can never move a
+ * threshold.
+ */
+
+(function () {
+  const n = (v, digits = 0) =>
+    v == null || !Number.isFinite(v) ? null : Number(v).toFixed(digits);
+
+  /** Celsius in, configured unit out. */
+  function temp(celsius, units) {
+    if (celsius == null || !Number.isFinite(celsius)) return { value: null, unit: '°' };
+    return units === 'F'
+      ? { value: celsius * 9 / 5 + 32, unit: '°F' }
+      : { value: celsius, unit: '°C' };
+  }
+
+  const WIDGETS = [
+    {
+      id: 'clock',
+      label: 'Clock',
+      icon: 'clock',
+      build: ({ now, settings }) => {
+        let h = now.getHours();
+        const ampm = h >= 12 ? 'PM' : 'AM';
+        h = h % 12 || 12;
+        return {
+          label: '',
+          value: `${h}:${String(now.getMinutes()).padStart(2, '0')}`,
+          unit: ampm,
+          sub: null,
+          wide: true,
+        };
+      },
+    },
+    {
+      id: 'date',
+      label: 'Date',
+      icon: 'calendar',
+      build: ({ now }) => ({
+        label: '',
+        value: now.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        unit: '',
+        sub: now.toLocaleDateString(undefined, { weekday: 'long' }),
+        wide: true,
+      }),
+    },
+    {
+      id: 'cpuTemp',
+      label: 'CPU temperature',
+      icon: 'cpu',
+      build: ({ sensors, settings }) => {
+        const t = temp(sensors.cpu.tempC, settings.units);
+        return {
+          label: 'CPU',
+          value: n(t.value) ?? '--',
+          unit: t.value == null ? '' : t.unit,
+          sub: t.value == null ? 'n/a' : null,
+          level: sensors.cpu.tempC,
+          warn: 75,
+          hot: 90,
+        };
+      },
+    },
+    {
+      id: 'cpuLoad',
+      label: 'CPU load',
+      icon: 'cpu',
+      build: ({ sensors }) => ({
+        label: 'CPU',
+        value: n(sensors.cpu.usagePct) ?? '--',
+        unit: '%',
+        level: sensors.cpu.usagePct,
+        warn: 80,
+        hot: 93,
+      }),
+    },
+    {
+      id: 'gpuTemp',
+      label: 'GPU temperature',
+      icon: 'gpu',
+      build: ({ sensors, settings }) => {
+        if (!sensors.gpu) return null;
+        const t = temp(sensors.gpu.tempC, settings.units);
+        return {
+          label: 'GPU',
+          value: n(t.value) ?? '--',
+          unit: t.unit,
+          level: sensors.gpu.tempC,
+          warn: 70,
+          hot: 83,
+        };
+      },
+    },
+    {
+      id: 'gpuLoad',
+      label: 'GPU load',
+      icon: 'gpu',
+      build: ({ sensors }) => {
+        if (!sensors.gpu) return null;
+        return {
+          label: 'GPU',
+          value: n(sensors.gpu.usagePct) ?? '--',
+          unit: '%',
+          level: sensors.gpu.usagePct,
+          warn: 85,
+          hot: 96,
+        };
+      },
+    },
+    {
+      id: 'gpuPower',
+      label: 'GPU power',
+      icon: 'power',
+      build: ({ sensors }) => {
+        if (!sensors.gpu) return null;
+        return {
+          label: 'GPU',
+          value: n(sensors.gpu.powerW) ?? '--',
+          unit: 'W',
+        };
+      },
+    },
+    {
+      id: 'ram',
+      label: 'Memory',
+      icon: 'memory',
+      build: ({ sensors }) => ({
+        label: 'RAM',
+        value: n(sensors.memory.usagePct) ?? '--',
+        unit: '%',
+        sub: `${n(sensors.memory.usedGB, 1)} / ${n(sensors.memory.totalGB, 1)} GB`,
+        level: sensors.memory.usagePct,
+        warn: 80,
+        hot: 93,
+      }),
+    },
+    {
+      id: 'disk',
+      label: 'Disk',
+      icon: 'disk',
+      build: ({ sensors }) => {
+        if (!sensors.disk) return null;
+        return {
+          label: 'DISK',
+          value: n(sensors.disk.usagePct) ?? '--',
+          unit: '%',
+          sub: `${n(sensors.disk.usedGB)} / ${n(sensors.disk.totalGB)} GB`,
+          level: sensors.disk.usagePct,
+          warn: 85,
+          hot: 95,
+        };
+      },
+    },
+  ];
+
+  const byId = new Map(WIDGETS.map((w) => [w.id, w]));
+
+  window.WidgetDefs = {
+    all: WIDGETS,
+    get: (id) => byId.get(id),
+    /** Catalogue for the settings UI: id and label only. */
+    list: () => WIDGETS.map((w) => ({ id: w.id, label: w.label, icon: w.icon })),
+  };
+})();
