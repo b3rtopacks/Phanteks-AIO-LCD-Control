@@ -36,7 +36,18 @@ const DEFAULTS = {
     cpu: true,
     gpu: true,
     memory: true,
+    disk: true,
   },
+
+  /**
+   * Draw readouts over the chosen media.
+   *
+   * Costly for animated media: the panel plays video and GIFs from its own
+   * decoder, and we cannot draw on frames it renders itself. Enabling this
+   * forces those back to frame streaming, which is slower and can flicker.
+   * Still images are unaffected - they have no frame rate to lose.
+   */
+  overlayReadouts: false,
 
   brightness: 100,
   /** JPEG quality for streamed frames. Lower = smaller = higher frame rate. */

@@ -1,0 +1,209 @@
+/*
+ * Shared panel styling.
+ *
+ * Every theme is rendered offscreen at exactly 1480x720 and viewed on a small,
+ * glossy screen from across a desk, usually at an angle. So: fixed pixel sizes
+ * (there is no viewport to adapt to), large type, high contrast, and no thin
+ * hairlines that would disappear after JPEG compression.
+ *
+ * Themes include this, then add their own layout.
+ */
+
+:root {
+  --bg: #07090d;
+  --bg-glow: #101826;
+  --card: #0e131c;
+  --card-2: #0a0e15;
+  --edge: #1d2635;
+  --text: #eef3fb;
+  --muted: #7d8798;
+  --accent: #35e0d0;
+  --warn: #ffb340;
+  --hot: #ff5470;
+  --track: #18202e;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 1480px;
+  height: 720px;
+  overflow: hidden;
+}
+
+body {
+  background: radial-gradient(120% 90% at 50% 0%, var(--bg-glow) 0%, var(--bg) 62%);
+  color: var(--text);
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 34px 44px 38px;
+}
+
+/* ---------- icons ---------- */
+
+.icon {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  vertical-align: -0.12em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- labels and values ---------- */
+
+.label {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 5px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.value {
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -2px;
+}
+
+.unit {
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.sub {
+  font-size: 21px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* ---------- card ---------- */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, var(--card) 0%, var(--card-2) 100%);
+  border: 1px solid var(--edge);
+  border-radius: 22px;
+  padding: 20px 16px 22px;
+}
+
+/* display:flex above beats the browser's [hidden] rule, so say it explicitly */
+.card[hidden] {
+  display: none !important;
+}
+
+/*
+ * NOTE: no CSS transitions anywhere in a theme.
+ *
+ * Themes render in a hidden, offscreen window, where transitions do not
+ * advance - a transitioned property stays at its starting value indefinitely.
+ * That is what made gauges look empty: the value was correct in the DOM while
+ * the pixels showed the start of an animation that never ran. Values are
+ * applied instantly instead.
+ */
+
+/* ---------- ring gauge ---------- */
+
+/*
+ * Drawn with a conic-gradient rather than an SVG stroke-dasharray.
+ *
+ * The SVG approach kept rendering a stub instead of an arc: dash values in CSS
+ * resolve against the scaled element rather than viewBox user units, and
+ * pathLength was not applied either (getTotalLength stayed at the geometric
+ * length). A conic gradient has no unit ambiguity - the stop is a plain
+ * percentage - and the ring is cut out with a radial mask so it sits correctly
+ * over any background.
+ */
+
+.gauge {
+  position: relative;
+}
+
+.gauge .arc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--gauge-color, var(--accent)) calc(var(--pct, 0) * 1%),
+    var(--track) 0
+  );
+  -webkit-mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--ring-width, 15px)),
+    #000 calc(100% - var(--ring-width, 15px))
+  );
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--ring-width, 15px)),
+    #000 calc(100% - var(--ring-width, 15px))
+  );
+}
+
+.readout {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- bar gauge ---------- */
+
+.bar {
+  width: 100%;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 6px;
+  background: var(--accent);
+}
+
+/* ---------- severity ---------- */
+
+.warn { --gauge-color: var(--warn); }
+.hot { --gauge-color: var(--hot); }
+
+.warn .bar > span { background: var(--warn); }
+.hot .bar > span { background: var(--hot); }
+
+.hot .value {
+  color: var(--hot);
+}
+
+/* Dim everything when the sensor feed stops, so a frozen panel looks frozen. */
+.stale {
+  opacity: 0.45;
+}

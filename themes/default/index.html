@@ -3,62 +3,75 @@
   <head>
     <meta charset="utf-8" />
     <title>Default theme</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="../_shared/panel.css" />
+    <style>
+      .bar-top {
+        display: flex; align-items: baseline; justify-content: space-between;
+        padding-bottom: 22px; border-bottom: 1px solid var(--edge);
+      }
+      .bar-top .now { font-size: 92px; font-weight: 300; letter-spacing: -2px; line-height: 1; }
+      .bar-top .now .ampm {
+        font-size: 30px; font-weight: 500; color: var(--muted);
+        margin-left: 12px; letter-spacing: 1px;
+      }
+      .bar-top .when {
+        font-size: 26px; letter-spacing: 3px;
+        text-transform: uppercase; color: var(--muted);
+      }
+
+      .cards {
+        display: grid; grid-template-columns: repeat(3, 1fr);
+        gap: 28px; flex: 1; padding-top: 28px;
+      }
+      .gauge { width: 224px; height: 224px; --ring-width: 17px; }
+      .value { font-size: 74px; }
+      .unit { font-size: 28px; }
+    </style>
   </head>
   <body>
     <div class="stage">
-      <header class="bar">
-        <div class="clock">
-          <span id="time">--:--</span><span id="ampm" class="ampm"></span>
-        </div>
-        <div class="date" id="date">&nbsp;</div>
+      <header class="bar-top">
+        <div class="now"><span id="time">--:--</span><span class="ampm" id="ampm"></span></div>
+        <div class="when" id="day">&nbsp;</div>
       </header>
 
       <main class="cards">
         <section class="card" id="card-cpu">
-          <div class="label">CPU</div>
+          <div class="label"><i data-icon="cpu"></i>CPU</div>
           <div class="gauge">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="track" cx="60" cy="60" r="52" />
-              <circle class="fill" id="ring-cpu" cx="60" cy="60" r="52" />
-            </svg>
+            <div class="arc" id="ring-cpu"></div>
             <div class="readout">
-              <span class="value" id="cpu-usage">--</span><span class="unit">%</span>
+              <span class="value" id="cpu-val">--</span><span class="unit" id="cpu-unit">%</span>
             </div>
           </div>
-          <div class="sub"><span id="cpu-temp">--</span> &middot; <span id="cpu-name">&nbsp;</span></div>
+          <div class="sub" id="cpu-sub">&nbsp;</div>
         </section>
 
         <section class="card" id="card-gpu">
-          <div class="label">GPU</div>
+          <div class="label"><i data-icon="gpu"></i>GPU</div>
           <div class="gauge">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="track" cx="60" cy="60" r="52" />
-              <circle class="fill" id="ring-gpu" cx="60" cy="60" r="52" />
-            </svg>
+            <div class="arc" id="ring-gpu"></div>
             <div class="readout">
-              <span class="value" id="gpu-temp">--</span><span class="unit" id="gpu-unit">&deg;C</span>
+              <span class="value" id="gpu-val">--</span><span class="unit" id="gpu-unit">&deg;C</span>
             </div>
           </div>
-          <div class="sub"><span id="gpu-usage">--</span>% &middot; <span id="gpu-power">--</span> W</div>
+          <div class="sub" id="gpu-sub">&nbsp;</div>
         </section>
 
         <section class="card" id="card-mem">
-          <div class="label">MEMORY</div>
+          <div class="label"><i data-icon="memory"></i>MEMORY</div>
           <div class="gauge">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="track" cx="60" cy="60" r="52" />
-              <circle class="fill" id="ring-mem" cx="60" cy="60" r="52" />
-            </svg>
+            <div class="arc" id="ring-mem"></div>
             <div class="readout">
-              <span class="value" id="mem-pct">--</span><span class="unit">%</span>
+              <span class="value" id="mem-val">--</span><span class="unit">%</span>
             </div>
           </div>
-          <div class="sub"><span id="mem-used">--</span> / <span id="mem-total">--</span> GB</div>
+          <div class="sub" id="mem-sub">&nbsp;</div>
         </section>
       </main>
     </div>
 
+    <script src="../_shared/widgets.js"></script>
     <script src="theme.js"></script>
   </body>
 </html>

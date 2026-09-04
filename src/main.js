@@ -260,10 +260,18 @@ async function applyContent() {
   const job = ++videoJob; // supersedes any transcode still running
 
   videoError = null;
-  const wantsNative = mode === 'media' && media.path && isPlayable(media.path);
+  // Readouts must be drawn onto frames we render, so they are incompatible
+  // with handing playback to the panel's decoder. Overlay therefore forces the
+  // streaming path for animated media; stills never used the native path.
+  const wantsNative =
+    mode === 'media' &&
+    media.path &&
+    isPlayable(media.path) &&
+    !settings.values.overlayReadouts;
   logToFile(
     `applyContent: mode=${mode} path=${media.path || '(none)'} ` +
-      `playable=${media.path ? isPlayable(media.path) : false} native=${!!wantsNative}`
+      `playable=${media.path ? isPlayable(media.path) : false} ` +
+      `overlay=${!!settings.values.overlayReadouts} native=${!!wantsNative}`
   );
 
   if (!wantsNative) {
@@ -479,6 +487,7 @@ function broadcastStatus() {
     error: deviceError,
     videoStatus,
     videoError,
+    lhmAvailable: lastReading ? lastReading.lhmAvailable === true : false,
     nativeVideo: nativeVideoActive,
   });
 }

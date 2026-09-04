@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Minimal</title>
+    <link rel="stylesheet" href="../_shared/panel.css" />
+    <style>
+      /*
+       * One number, as large as the panel allows. Meant to be read across a
+       * room, so everything else is secondary.
+       */
+      .stage { align-items: center; justify-content: center; gap: 6px; }
+
+      .head {
+        display: flex; align-items: center; gap: 16px;
+        font-size: 34px; letter-spacing: 9px; color: var(--muted); font-weight: 600;
+      }
+      .head .icon { font-size: 42px; }
+
+      .big { display: flex; align-items: flex-start; line-height: 0.86; }
+      .big .value { font-size: 340px; font-weight: 200; letter-spacing: -14px; }
+      .big .unit { font-size: 90px; font-weight: 300; margin-top: 34px; margin-left: 10px; }
+
+      .foot { font-size: 26px; color: var(--muted); letter-spacing: 2px; }
+
+      .meter { width: 620px; height: 14px; margin-top: 12px; }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage">
+      <div class="head"><i data-icon="gpu" id="head-icon"></i><span id="head-label">GPU</span></div>
+      <div class="big">
+        <span class="value" id="big-val">--</span><span class="unit" id="big-unit">°C</span>
+      </div>
+      <div class="bar meter"><span id="big-bar"></span></div>
+      <div class="foot" id="foot">&nbsp;</div>
+    </div>
+
+    <script src="../_shared/widgets.js"></script>
+    <script src="theme.js"></script>
+  </body>
+</html>

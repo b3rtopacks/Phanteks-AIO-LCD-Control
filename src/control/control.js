@@ -36,6 +36,8 @@ function render() {
   el('sensor-cpu').checked = !!settings.sensors.cpu;
   el('sensor-gpu').checked = !!settings.sensors.gpu;
   el('sensor-mem').checked = !!settings.sensors.memory;
+  el('sensor-disk').checked = settings.sensors.disk !== false;
+  el('overlay-readouts').checked = settings.overlayReadouts === true;
 
   el('brightness').value = settings.brightness;
   el('brightness-out').value = settings.brightness;
@@ -85,8 +87,16 @@ function wire() {
   el('media-loop').addEventListener('change', (e) =>
     patch({ media: { ...settings.media, loop: e.target.checked } })
   );
+  el('overlay-readouts').addEventListener('change', (e) =>
+    patch({ overlayReadouts: e.target.checked })
+  );
 
-  const sensorIds = { 'sensor-cpu': 'cpu', 'sensor-gpu': 'gpu', 'sensor-mem': 'memory' };
+  const sensorIds = {
+    'sensor-cpu': 'cpu',
+    'sensor-gpu': 'gpu',
+    'sensor-mem': 'memory',
+    'sensor-disk': 'disk',
+  };
   for (const [id, key] of Object.entries(sensorIds)) {
     el(id).addEventListener('change', (e) =>
       patch({ sensors: { ...settings.sensors, [key]: e.target.checked } })
@@ -141,6 +151,13 @@ window.control.onStatus((status) => {
   el('preview-meta').textContent = status.connected
     ? `${status.width}×${status.height} · ${status.frameKB} KB/frame · ${status.frameMs} ms`
     : '';
+
+  const lhm = el('lhm-state');
+  if (lhm) {
+    lhm.textContent = status.lhmAvailable
+      ? 'CPU temperature is live.'
+      : 'CPU temperature unavailable.';
+  }
 
   el('info-device').textContent = status.connected ? status.device : 'Not connected';
   el('info-res').textContent = `${status.width} × ${status.height}`;

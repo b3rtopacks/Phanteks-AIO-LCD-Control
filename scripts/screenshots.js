@@ -23,13 +23,13 @@ const SHOTS = [
     width: 1080,
     height: 720,
   },
-  {
-    name: 'theme-default.png',
-    page: path.join(ROOT, 'themes', 'default', 'index.html'),
+  ...['default', 'clock', 'dashboard', 'minimal'].map((theme) => ({
+    name: `theme-${theme}.png`,
+    page: path.join(ROOT, 'themes', theme, 'index.html'),
     preload: path.join(__dirname, 'stub-theme-preload.js'),
     width: 1480,
     height: 720,
-  },
+  })),
 ];
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

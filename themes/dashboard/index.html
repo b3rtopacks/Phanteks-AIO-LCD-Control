@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dashboard</title>
+    <link rel="stylesheet" href="../_shared/panel.css" />
+    <style>
+      .stage { padding: 26px 34px 30px; gap: 20px; }
+
+      .bar-top {
+        display: flex; align-items: baseline; justify-content: space-between;
+        padding-bottom: 16px; border-bottom: 1px solid var(--edge);
+      }
+      .bar-top .now { font-size: 58px; font-weight: 300; letter-spacing: -1px; }
+      .bar-top .now .ampm { font-size: 22px; color: var(--muted); margin-left: 8px; }
+      .bar-top .when {
+        font-size: 22px; letter-spacing: 3px;
+        text-transform: uppercase; color: var(--muted);
+      }
+
+      .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; flex: 1; }
+      .card { padding: 16px 14px 18px; }
+      .card .label { font-size: 18px; letter-spacing: 4px; }
+      .card .label .icon { font-size: 22px; }
+      .gauge { width: 176px; height: 176px; }
+      .value { font-size: 56px; }
+      .unit { font-size: 22px; }
+      .sub { font-size: 19px; }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="bar-top">
+        <div class="now"><span id="time">--:--</span><span class="ampm" id="ampm"></span></div>
+        <div class="when" id="day">&nbsp;</div>
+      </div>
+
+      <div class="grid">
+        <section class="card" id="card-cpu">
+          <div class="label"><i data-icon="cpu"></i>CPU</div>
+          <div class="gauge">
+            <div class="arc" id="ring-cpu"></div>
+            <div class="readout">
+              <span class="value" id="cpu-val">--</span><span class="unit" id="cpu-unit">%</span>
+            </div>
+          </div>
+          <div class="sub" id="cpu-sub">&nbsp;</div>
+        </section>
+
+        <section class="card" id="card-gpu">
+          <div class="label"><i data-icon="gpu"></i>GPU</div>
+          <div class="gauge">
+            <div class="arc" id="ring-gpu"></div>
+            <div class="readout">
+              <span class="value" id="gpu-val">--</span><span class="unit" id="gpu-unit">°C</span>
+            </div>
+          </div>
+          <div class="sub" id="gpu-sub">&nbsp;</div>
+        </section>
+
+        <section class="card" id="card-mem">
+          <div class="label"><i data-icon="memory"></i>RAM</div>
+          <div class="gauge">
+            <div class="arc" id="ring-mem"></div>
+            <div class="readout">
+              <span class="value" id="mem-val">--</span><span class="unit">%</span>
+            </div>
+          </div>
+          <div class="sub" id="mem-sub">&nbsp;</div>
+        </section>
+
+        <section class="card" id="card-disk">
+          <div class="label"><i data-icon="disk"></i>DISK</div>
+          <div class="gauge">
+            <div class="arc" id="ring-disk"></div>
+            <div class="readout">
+              <span class="value" id="disk-val">--</span><span class="unit">%</span>
+            </div>
+          </div>
+          <div class="sub" id="disk-sub">&nbsp;</div>
+        </section>
+      </div>
+    </div>
+
+    <script src="../_shared/widgets.js"></script>
+    <script src="theme.js"></script>
+  </body>
+</html>

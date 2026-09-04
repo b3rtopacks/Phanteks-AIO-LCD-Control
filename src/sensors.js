@@ -11,15 +11,19 @@
  *   - CPU  : per-core usage from os.cpus() deltas
  *   - RAM  : os.totalmem/freemem
  *
- * CPU TEMPERATURE is not available. Windows exposes no usable source on this
- * machine (MSAcpi_ThermalZoneTemperature reports "Not supported", and
- * Win32_TemperatureProbe has no instances). Reading it needs a kernel-level
- * helper such as LibreHardwareMonitor, which also wants admin rights. Until
- * one is wired up, cpu.tempC stays null and themes should render a placeholder.
+ * CPU TEMPERATURE needs ring-0 access, and Windows exposes no usable userland
+ * source (MSAcpi_ThermalZoneTemperature reports "Not supported";
+ * Win32_TemperatureProbe has no instances). It is read from LibreHardwareMonitor
+ * over loopback instead - see lhm.js. That is entirely optional: with LHM not
+ * running, cpu.tempC is null and themes render a placeholder.
+ *
+ * This app itself loads no kernel driver and requires no elevation.
  */
 
 const os = require('os');
+const fs = require('fs');
 const { execFile } = require('child_process');
+const { LibreHardwareMonitor } = require('./lhm');
 
 const NVIDIA_SMI = 'nvidia-smi';
 const NVIDIA_FIELDS = [
@@ -47,9 +51,11 @@ const run = (cmd, args, timeout = 5000) =>
   });
 
 class Sensors {
-  constructor() {
+  constructor(options = {}) {
     this._lastCpu = cpuTimes();
     this._gpuMissing = false;
+    // Optional: supplies CPU temperature when the user runs it. Absent is fine.
+    this.lhm = new LibreHardwareMonitor(options.lhm || {});
   }
 
   /** CPU usage percentage since the previous call. */
@@ -110,6 +116,27 @@ class Sensors {
     };
   }
 
+  /**
+   * System drive usage. statfsSync avoids shelling out, so this is cheap
+   * enough to poll every tick.
+   */
+  readDisk(mount = process.env.SystemDrive ? `${process.env.SystemDrive}\\` : 'C:\\') {
+    try {
+      const s = fs.statfsSync(mount);
+      const total = s.blocks * s.bsize;
+      const free = s.bavail * s.bsize;
+      if (!Number.isFinite(total) || total <= 0) return null;
+      return {
+        mount,
+        totalGB: total / 1024 ** 3,
+        usedGB: (total - free) / 1024 ** 3,
+        usagePct: ((total - free) / total) * 100,
+      };
+    } catch {
+      return null; // one dead source must never blank the panel
+    }
+  }
+
   readMemory() {
     const total = os.totalmem();
     const free = os.freemem();
@@ -122,12 +149,19 @@ class Sensors {
 
   /** One full reading. Never throws. */
   async read() {
-    const [gpu] = await Promise.all([this.readGpu()]);
+    const [gpu, lhm] = await Promise.all([this.readGpu(), this.lhm.read()]);
+    this._lhmTempC = lhm.cpuTempC;
+
+    const cpu = this.readCpu();
+    cpu.tempC = lhm.cpuTempC;
+
     return {
       time: new Date(),
-      cpu: this.readCpu(),
+      cpu,
       gpu,
       memory: this.readMemory(),
+      disk: this.readDisk(),
+      lhmAvailable: lhm.available,
     };
   }
 }

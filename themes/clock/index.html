@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Clock</title>
+    <link rel="stylesheet" href="../_shared/panel.css" />
+    <style>
+      .stage { justify-content: flex-start; }
+      /* Clock takes the free space; the strip stays pinned to the bottom. */
+      .clockface {
+        flex: 1; display: flex; flex-direction: column;
+        align-items: center; justify-content: center;
+      }
+
+      .clockface { text-align: center; line-height: 1; }
+      .time { font-size: 250px; font-weight: 200; letter-spacing: -10px; }
+      .time .ampm {
+        font-size: 62px; font-weight: 500; letter-spacing: 2px;
+        color: var(--muted); margin-left: 18px; vertical-align: 42px;
+      }
+      .day {
+        margin-top: 14px; font-size: 34px; letter-spacing: 8px;
+        text-transform: uppercase; color: var(--muted);
+      }
+
+      .strip {
+        display: grid; grid-template-columns: repeat(4, 1fr);
+        gap: 18px; padding-top: 26px; border-top: 1px solid var(--edge);
+      }
+      .stat { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      .stat .label { font-size: 17px; letter-spacing: 3px; }
+      .stat .label .icon { font-size: 21px; }
+      .stat .value { font-size: 46px; }
+      .stat .unit { font-size: 21px; }
+      .stat .bar { width: 78%; height: 9px; }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="clockface">
+        <div class="time"><span id="time">--:--</span><span class="ampm" id="ampm"></span></div>
+        <div class="day" id="day">&nbsp;</div>
+      </div>
+
+      <div class="strip">
+        <div class="stat" id="stat-cpu">
+          <div class="label"><i data-icon="cpu"></i>CPU</div>
+          <div><span class="value" id="cpu-val">--</span><span class="unit" id="cpu-unit">%</span></div>
+          <div class="bar"><span id="cpu-bar"></span></div>
+        </div>
+        <div class="stat" id="stat-gpu">
+          <div class="label"><i data-icon="gpu"></i>GPU</div>
+          <div><span class="value" id="gpu-val">--</span><span class="unit" id="gpu-unit">°C</span></div>
+          <div class="bar"><span id="gpu-bar"></span></div>
+        </div>
+        <div class="stat" id="stat-mem">
+          <div class="label"><i data-icon="memory"></i>RAM</div>
+          <div><span class="value" id="mem-val">--</span><span class="unit">%</span></div>
+          <div class="bar"><span id="mem-bar"></span></div>
+        </div>
+        <div class="stat" id="stat-disk">
+          <div class="label"><i data-icon="disk"></i>DISK</div>
+          <div><span class="value" id="disk-val">--</span><span class="unit">%</span></div>
+          <div class="bar"><span id="disk-bar"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <script src="../_shared/widgets.js"></script>
+    <script src="theme.js"></script>
+  </body>
+</html>

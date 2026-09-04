@@ -68,10 +68,15 @@
               <input type="checkbox" id="media-loop" />
               <span>Loop video</span>
             </label>
+            <label class="row check">
+              <input type="checkbox" id="overlay-readouts" />
+              <span>Show readouts over media</span>
+            </label>
             <p class="hint">
-              Animated GIFs and video play automatically. Smoothness is limited by
-              how fast a frame can cross USB, so lower Quality (smaller frames)
-              buys a higher frame rate — see Headroom on the left.
+              Video and GIFs play from the panel's own decoder — full frame rate,
+              perfectly smooth. Turning on readouts means we have to draw the
+              frames ourselves, so animated media drops to streaming and gets
+              slower. Still images are unaffected.
             </p>
           </div>
         </fieldset>
@@ -94,11 +99,15 @@
               <label class="check"><input type="checkbox" id="sensor-cpu" /><span>CPU</span></label>
               <label class="check"><input type="checkbox" id="sensor-gpu" /><span>GPU</span></label>
               <label class="check"><input type="checkbox" id="sensor-mem" /><span>Memory</span></label>
+              <label class="check"><input type="checkbox" id="sensor-disk" /><span>Disk</span></label>
             </div>
           </div>
           <p class="hint" id="cpu-temp-note">
-            CPU temperature has no source on Windows without a kernel-level helper,
-            so it shows as unavailable. GPU temperature works.
+            <strong id="lhm-state">CPU temperature unavailable.</strong>
+            Reading it needs ring-0 access, so it comes from
+            <em>LibreHardwareMonitor</em> — install it, then enable
+            Options → Remote Web Server (port 8085). This app reads it over
+            localhost only, loads no driver and needs no admin rights.
           </p>
         </fieldset>
 
