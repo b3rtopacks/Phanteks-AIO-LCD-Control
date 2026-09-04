@@ -1,0 +1,16 @@
+{
+  "name": "aio-lcd",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Custom controller for the Phanteks LCD6-HD AIO cooler screen",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "probe": "node src/probe.js",
+    "descriptors": "node src/descriptors.js"
+  },
+  "dependencies": {
+    "node-hid": "^3.1.2",
+    "usb": "^2.14.0"
+  }
+}
