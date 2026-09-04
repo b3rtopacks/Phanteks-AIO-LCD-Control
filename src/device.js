@@ -219,6 +219,24 @@ class LcdDevice {
   }
 
   /**
+   * Select a display layout (LcdInfo, cmd 48).
+   *
+   * The panel composites against a layout; without one selected it keeps showing
+   * whatever it was last told to show, even after a successful image transfer.
+   * Layout 0 means "background only, no widgets".
+   *
+   * Not acknowledged by the device, so this waits a beat instead - NexLinq uses
+   * the same 200ms settle before pushing media.
+   */
+  async setLayout(layoutIndex = 0, settleMs = 200) {
+    if (!this.hid) throw new Error("Device is not open.");
+    const report = P.buildLayoutPacket(this.hidReportLength, layoutIndex);
+    this.hid.write(Array.from(report));
+    await new Promise((r) => setTimeout(r, settleMs));
+    return report;
+  }
+
+  /**
    * Push a still image over the HID channel.
    *
    * Slot 255 is the background layer and must be JPEG; other slots take PNG.

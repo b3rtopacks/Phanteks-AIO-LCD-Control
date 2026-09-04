@@ -60,10 +60,31 @@ const Cmd = {
 };
 
 /**
- * Commands that write firmware. Sending either can brick the screen, and neither
- * is needed to display anything, so the transport refuses them outright.
+ * Commands this project will never send, with the reason each is barred.
+ *
+ * Bricking the panel realistically requires writing firmware, which is only
+ * reachable through 35/36. The other two are destructive rather than fatal, but
+ * nothing here needs them either. Displaying images does not require any of them.
  */
-const FORBIDDEN_COMMANDS = new Set([Cmd.LcdUpgradeStart, Cmd.LcdUpgrade]);
+const FORBIDDEN_COMMANDS = new Map([
+  [Cmd.LcdUpgradeStart, 'begins a firmware write - can brick the panel'],
+  [Cmd.LcdUpgrade, 'writes firmware - can brick the panel'],
+  [Cmd.SnSet, 'overwrites the unit serial number'],
+  [Cmd.LcdReset, 'factory reset - NexLinq sends this with an "mkfs" payload'],
+]);
+
+/**
+ * Single chokepoint for outbound commands. Every packet builder calls this, so
+ * a forbidden command cannot reach the device by any path, including a caller
+ * passing one in by mistake.
+ */
+function assertCommandAllowed(cmd) {
+  const reason = FORBIDDEN_COMMANDS.get(cmd);
+  if (reason) {
+    throw new Error(`Refusing to send command ${cmd}: ${reason}.`);
+  }
+  return cmd;
+}
 
 /**
  * CRC16/Modbus - init 0xFFFF, reflected poly 0xA001.
@@ -120,9 +141,7 @@ function readUInt24BE(buf, offset) {
  *   [11..]  payload
  */
 function buildHidReport(reportLength, { cmd, total = 0, index = 0, layoutIndex = 0, seq = 0, payload }) {
-  if (FORBIDDEN_COMMANDS.has(cmd)) {
-    throw new Error(`Refusing to send firmware command ${cmd} - this project never writes firmware.`);
-  }
+  assertCommandAllowed(cmd);
   const buf = Buffer.alloc(reportLength);
   buf[0] = HID_REPORT_ID;
   buf[1] = cmd;
@@ -198,7 +217,7 @@ function buildImagePacket(reportLength, { image, page, slot = BG_SLOT }) {
 
   const buf = Buffer.alloc(reportLength);
   buf[0] = HID_REPORT_ID;
-  buf[1] = Cmd.LcdImage;
+  buf[1] = assertCommandAllowed(Cmd.LcdImage);
   buf.writeUInt32BE(image.length, 2);
   writeUInt24BE(buf, page, 6);
   buf.writeUInt16BE(chunkLen + 1, 9);
@@ -238,7 +257,7 @@ function buildConfigPacket(
 
   const buf = Buffer.alloc(reportLength);
   buf[0] = HID_REPORT_ID;
-  buf[1] = Cmd.LcdDetail;
+  buf[1] = assertCommandAllowed(Cmd.LcdDetail);
   buf.writeUInt16BE(9, 9);
   buf[11] = mode;
   buf[12] = brightness;
@@ -255,6 +274,29 @@ function buildConfigPacket(
 /** Read the acknowledged page out of a HID reply (bytes 6..8, 24-bit BE). */
 const parseHidAckPage = (reply) => readUInt24BE(reply, 6);
 
+/**
+ * Build the layout-select report (LcdInfo, cmd 48).
+ *
+ * The panel will not render a pushed image until a layout has been selected -
+ * this is what tells it what to composite. Layout 0 is the special "background
+ * only, no widgets" case, which is what a full-screen custom frame wants.
+ *
+ *   [3] item count   [4] item index   [5] layout index
+ *
+ * Reference: SetLcdInfo, the `layoutIndex == 0` branch. Unlike most commands
+ * this one is not acknowledged, so callers should not wait for a reply.
+ */
+function buildLayoutPacket(reportLength, layoutIndex = 0) {
+  const buf = Buffer.alloc(reportLength);
+  buf[0] = HID_REPORT_ID;
+  buf[1] = assertCommandAllowed(Cmd.LcdInfo);
+  buf[2] = 0;
+  buf[3] = 1;
+  buf[4] = 0;
+  buf[5] = layoutIndex;
+  return buf;
+}
+
 module.exports = {
   VID,
   PID,
@@ -269,6 +311,7 @@ module.exports = {
   DEFAULT_SCREEN_HEIGHT,
   Cmd,
   FORBIDDEN_COMMANDS,
+  assertCommandAllowed,
   crc16Modbus,
   withCrc,
   verifyCrc,
@@ -284,5 +327,6 @@ module.exports = {
   imagePageCount,
   buildImagePacket,
   buildConfigPacket,
+  buildLayoutPacket,
   parseHidAckPage,
 };
