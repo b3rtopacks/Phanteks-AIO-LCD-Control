@@ -176,6 +176,10 @@ function contentPage() {
 
 function loadContent() {
   if (!offscreen || offscreen.isDestroyed()) return;
+  // The layout is what commits an image to the screen, and it is normally sent
+  // only once. Switching content needs a fresh commit or the new page would be
+  // transferred and never shown.
+  if (display) display.invalidateLayout();
   offscreen.loadFile(contentPage());
 }
 

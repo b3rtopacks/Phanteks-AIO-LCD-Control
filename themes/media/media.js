@@ -16,11 +16,18 @@ const VIDEO_EXTS = ['.mp4', '.webm', '.mkv', '.mov', '.m4v', '.avi'];
 const isVideo = (filePath) =>
   VIDEO_EXTS.some((ext) => filePath.toLowerCase().endsWith(ext));
 
-/** file:// URL, with each path segment encoded so spaces and # survive. */
+/**
+ * Build a file:// URL from a Windows path.
+ *
+ * encodeURIComponent must NOT be used per segment: it escapes the colon in the
+ * drive letter, producing file:///C%3A/... which will not load. encodeURI keeps
+ * ':' and '/' intact and still escapes spaces; '#' and '?' are handled
+ * separately because encodeURI treats them as URL syntax, not path characters.
+ */
 function toFileUrl(filePath) {
   const normalised = filePath.replace(/\\/g, '/');
   const withSlash = normalised.startsWith('/') ? normalised : `/${normalised}`;
-  return `file://${withSlash.split('/').map(encodeURIComponent).join('/')}`;
+  return encodeURI(`file://${withSlash}`).replace(/#/g, '%23').replace(/\?/g, '%3F');
 }
 
 function showEmpty(message) {
