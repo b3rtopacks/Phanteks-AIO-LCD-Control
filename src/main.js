@@ -136,8 +136,14 @@ function normalise(image) {
   return image.resize({ width: WIDTH, height: HEIGHT, quality: 'good' });
 }
 
-/** When the last frame finished, for pacing. */
-let lastSendFinishedAt = 0;
+/**
+ * When the last frame STARTED, for pacing.
+ *
+ * Measured from the start, not the end: pacing from the end would add the
+ * transfer time on top of the gap, so a 125ms gap plus a 63ms transfer yields
+ * 5fps rather than the 8 requested.
+ */
+let lastSendStartedAt = 0;
 
 async function onPaint(_event, _dirty, image) {
   if (sending || !display) {
@@ -149,14 +155,15 @@ async function onPaint(_event, _dirty, image) {
   // starting the next transfer before it has finished is what makes the picture
   // flicker. Paints that arrive too soon are dropped, not queued, so the panel
   // always gets the newest frame rather than trailing a backlog.
-  const minGap = 1000 / Math.max(1, settings.values.maxFps);
-  if (Date.now() - lastSendFinishedAt < minGap) {
+  const period = 1000 / Math.max(1, settings.values.maxFps);
+  if (Date.now() - lastSendStartedAt < period) {
     droppedThisWindow++;
     return;
   }
 
   sending = true;
   const started = Date.now();
+  lastSendStartedAt = started;
   try {
     // The frame must be exactly the panel's resolution or it arrives
     // letterboxed. Window sizing is not reliable enough to trust: even with
@@ -176,7 +183,6 @@ async function onPaint(_event, _dirty, image) {
     logFrameError(err.message);
   } finally {
     sending = false;
-    lastSendFinishedAt = Date.now();
   }
 }
 

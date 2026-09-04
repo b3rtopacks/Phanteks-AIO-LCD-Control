@@ -17,10 +17,7 @@
     <main class="layout">
       <section class="preview-pane">
         <div class="preview-frame">
-          <!--
-            Frames arrive in the panel's portrait framebuffer orientation, so
-            the canvas rotates them back to landscape for display here.
-          -->
+          <!-- Live copy of what the panel is showing. -->
           <canvas id="preview" width="1480" height="720"></canvas>
           <div class="preview-empty" id="preview-empty">Waiting for frames…</div>
         </div>
@@ -31,6 +28,7 @@
           <div><dt>Resolution</dt><dd id="info-res">—</dd></div>
           <div><dt>Frame rate</dt><dd id="info-fps">—</dd></div>
           <div><dt>Frame size</dt><dd id="info-frame">—</dd></div>
+          <div><dt>Headroom</dt><dd id="info-headroom">—</dd></div>
         </dl>
       </section>
 
@@ -71,8 +69,9 @@
               <span>Loop video</span>
             </label>
             <p class="hint">
-              Animated GIFs and video play automatically. Smaller files and lower
-              bitrates stay smoother — the panel streams around 20 frames a second.
+              Animated GIFs and video play automatically. Smoothness is limited by
+              how fast a frame can cross USB, so lower Quality (smaller frames)
+              buys a higher frame rate — see Headroom on the left.
             </p>
           </div>
         </fieldset>
@@ -125,7 +124,7 @@
           <label class="row">
             <span class="key">Frame rate</span>
             <span class="slider">
-              <input type="range" id="max-fps" min="1" max="15" step="1" />
+              <input type="range" id="max-fps" min="1" max="20" step="1" />
               <output id="max-fps-out">8</output>
             </span>
           </label>

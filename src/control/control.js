@@ -140,6 +140,13 @@ window.control.onStatus((status) => {
   el('info-frame').textContent = status.connected
     ? `${status.frameKB} KB · ${status.frameMs} ms`
     : '—';
+
+  // Transfer time is what limits the frame rate, and it scales with frame size:
+  // every 1012 bytes is one acknowledged USB packet. Showing the ceiling makes
+  // the quality/smoothness trade-off concrete instead of guesswork.
+  const ms = Number(status.frameMs);
+  el('info-headroom').textContent =
+    status.connected && ms > 0 ? `up to ${Math.floor(1000 / ms)} fps at this size` : '—';
 });
 
 // Frames arrive at the panel's native 1480x720, so they draw straight in.

@@ -275,6 +275,54 @@ class LcdDevice {
     return total;
   }
 
+  /**
+   * Describe the screen as a single full-screen MEDIA widget.
+   *
+   * Video is not a background image - it is widget type 3 in a layout, so the
+   * panel has to be told to expect one before the upload.
+   */
+  async setMediaWidget(options = {}, settleMs = 200) {
+    if (!this.hid) throw new Error('Device is not open.');
+    const report = P.buildMediaWidgetPacket(this.hidReportLength, options);
+    this.hid.write(Array.from(report));
+    await new Promise((r) => setTimeout(r, settleMs));
+    return report;
+  }
+
+  /**
+   * Upload a whole H.264 MP4 over the bulk pipe.
+   *
+   * Unlike the image path this happens ONCE: the panel decodes and plays the
+   * clip itself, so there is no per-frame USB cost and nothing to commit.
+   * Chunks are 204788 bytes inside a 204800-byte packet, each acknowledged on
+   * the bulk IN endpoint before the next goes out.
+   */
+  async sendVideo(video, onProgress) {
+    if (!this.isOpen) throw new Error('Device is not open.');
+    if (video.length > P.VIDEO_MAX_BYTES) {
+      throw new Error(
+        `Video is ${(video.length / 1048576).toFixed(1)}MB; the panel accepts at most ` +
+          `${(P.VIDEO_MAX_BYTES / 1048576).toFixed(0)}MB.`
+      );
+    }
+
+    const total = P.videoPageCount(video);
+    for (let page = 0; page < total; page++) {
+      await this._bulkWrite(P.buildVideoPacket(video, page));
+
+      const reply = await this._bulkRead();
+      if (!reply || reply.length === 0) {
+        throw new Error(`Video page ${page}/${total}: no acknowledgement.`);
+      }
+      const acked = P.parseAckPage(reply);
+      if (acked !== page) {
+        throw new Error(`Video page ${page}: device acknowledged page ${acked} instead.`);
+      }
+      if (onProgress) onProgress(page + 1, total);
+    }
+    return total;
+  }
+
   _closeHid() {
     if (this.hid) {
       try {

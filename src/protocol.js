@@ -283,6 +283,96 @@ function buildConfigPacket(
 /** Read the acknowledged page out of a HID reply (bytes 6..8, 24-bit BE). */
 const parseHidAckPage = (reply) => readUInt24BE(reply, 6);
 
+// ---------------------------------------------------------------------------
+// Video (bulk channel)
+//
+// Completely different from the image path. The panel decodes H.264 itself, so
+// a whole MP4 is uploaded once and played locally - no per-frame USB cost and
+// no commit per frame. Reference: WriteVideo / ReadVideoData.
+//
+// NexLinq's own transcode (FFmpegConverter.CutVideo):
+//   ffmpeg -y -i in -an -vf "...,scale=W:H" -c:v h264_nvenc -b:v {kbps}k -r {fps}
+// with fps capped at 30 and bitrate capped at 3000 kb/s.
+// ---------------------------------------------------------------------------
+
+/** Bulk writes are one big buffer, not 512-byte packets. */
+const VIDEO_PACKET_SIZE = 204800;
+const VIDEO_HEADER_LEN = 12;
+const VIDEO_CHUNK_LEN = VIDEO_PACKET_SIZE - VIDEO_HEADER_LEN; // 204788
+
+/** Hard ceiling enforced by NexLinq before it will upload. */
+const VIDEO_MAX_BYTES = 62914560; // 60 MB
+
+/** Encoder limits the panel is known to accept. */
+const VIDEO_MAX_FPS = 30;
+const VIDEO_MAX_KBPS = 3000;
+
+const videoPageCount = (video) => Math.ceil(video.length / VIDEO_CHUNK_LEN);
+
+/**
+ * Build one bulk video packet.
+ *
+ *   [0]      0x02              (bulk marker, not a HID report ID)
+ *   [1]      81                LcdVideo_USB
+ *   [2..5]   total length      32-bit BE
+ *   [6..8]   page              24-bit BE
+ *   [9..11]  chunk length      24-bit BE
+ *   [12..]   payload
+ */
+function buildVideoPacket(video, page) {
+  const total = videoPageCount(video);
+  if (page >= total) throw new Error(`Page ${page} is past the end (${total} pages).`);
+
+  const start = page * VIDEO_CHUNK_LEN;
+  const chunkLen = Math.min(VIDEO_CHUNK_LEN, video.length - start);
+
+  const buf = Buffer.alloc(VIDEO_PACKET_SIZE);
+  buf[0] = 0x02;
+  buf[1] = assertCommandAllowed(Cmd.LcdVideo_USB);
+  buf.writeUInt32BE(video.length, 2);
+  writeUInt24BE(buf, page, 6);
+  writeUInt24BE(buf, chunkLen, 9);
+  video.copy(buf, VIDEO_HEADER_LEN, start, start + chunkLen);
+  return buf;
+}
+
+/**
+ * Build an LcdInfo report describing a single full-screen MEDIA widget.
+ *
+ * Video is not a background: it is widget type 3 with mode 1. Layout 1 index 0
+ * is the full-screen region (1480x720 in landscape), which is the geometry
+ * NexLinq calls widgetType 4.
+ *
+ * Payload (from SetLcdInfo, the `widget == 3` branch):
+ *   [0]      widget    3 = media
+ *   [1]      mode      1 = video, 0 = image. 255-mode signals "no media"
+ *   [2]      position
+ *   [3]      hasText
+ *   [4]      fontSize
+ *   [5]      text length, [6..] text (max 50)
+ *   [66..69] colour 1 ARGB, [70..73] colour 2 ARGB
+ */
+function buildMediaWidgetPacket(reportLength, { layoutIndex = 1, index = 0, count = 1, mode = 1 } = {}) {
+  const buf = Buffer.alloc(reportLength);
+  buf[0] = HID_REPORT_ID;
+  buf[1] = assertCommandAllowed(Cmd.LcdInfo);
+  buf[2] = 0;
+  buf[3] = count;
+  buf[4] = index;
+  buf[5] = layoutIndex;
+  writeUInt24BE(buf, 0, 6); // sequence
+
+  const payload = HID_HEADER_LEN;
+  buf[payload + 0] = 3; // media widget
+  buf[payload + 1] = mode; // 1 = video
+  buf[payload + 2] = 0; // position
+  buf[payload + 3] = 0; // no text
+  buf[payload + 4] = 0; // font size
+  buf[payload + 5] = 0; // text length
+  // Colours left at zero; they only matter when the widget draws text.
+  return buf;
+}
+
 /**
  * Build the layout-select report (LcdInfo, cmd 48).
  *
@@ -340,4 +430,12 @@ module.exports = {
   buildConfigPacket,
   buildLayoutPacket,
   parseHidAckPage,
+  VIDEO_PACKET_SIZE,
+  VIDEO_CHUNK_LEN,
+  VIDEO_MAX_BYTES,
+  VIDEO_MAX_FPS,
+  VIDEO_MAX_KBPS,
+  videoPageCount,
+  buildVideoPacket,
+  buildMediaWidgetPacket,
 };
