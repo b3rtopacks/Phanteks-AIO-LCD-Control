@@ -22,6 +22,7 @@ const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage } = require
 const { LcdDisplay, WIDTH, HEIGHT } = require('./display');
 const { Sensors } = require('./sensors');
 const { Settings } = require('./settings');
+const { transcodeForPanel, isPlayable } = require('./video');
 
 const THEMES_DIR = path.join(__dirname, '..', 'themes');
 const ICON_PATH = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -55,6 +56,13 @@ let quitting = false;
  * makes video and GIF playback actually work.
  */
 app.disableHardwareAcceleration();
+
+/**
+ * While the panel is playing a clip from its own decoder, frame streaming must
+ * stop: anything we push would overwrite the video.
+ */
+let nativeVideoActive = false;
+let videoJob = 0;
 
 /** Kept so a freshly loaded theme gets data immediately, not a second later. */
 let lastReading = null;
@@ -146,7 +154,7 @@ function normalise(image) {
 let lastSendStartedAt = 0;
 
 async function onPaint(_event, _dirty, image) {
-  if (sending || !display) {
+  if (nativeVideoActive || sending || !display) {
     droppedThisWindow++;
     return;
   }
@@ -206,13 +214,89 @@ function contentPage() {
   return path.join(THEMES_DIR, 'default', 'index.html');
 }
 
+/** Progress of a transcode/upload, surfaced in the control window. */
+let videoStatus = null;
+
+function setVideoStatus(text) {
+  videoStatus = text;
+  broadcastStatus();
+}
+
+/**
+ * Apply the current content selection.
+ *
+ * Video and GIFs take the panel's NATIVE path: transcode to H.264 once, upload,
+ * and let the panel play it locally at full rate. That is dramatically better
+ * than streaming frames - no per-frame USB cost, no commit, no flicker - so it
+ * is worth the one-off conversion.
+ *
+ * Everything else (themes, still images) streams frames as before.
+ */
+async function applyContent() {
+  const { mode, media } = settings.values;
+  const job = ++videoJob; // supersedes any transcode still running
+
+  const wantsNative = mode === 'media' && media.path && isPlayable(media.path);
+
+  if (!wantsNative) {
+    nativeVideoActive = false;
+    setVideoStatus(null);
+    if (!offscreen || offscreen.isDestroyed()) return;
+    // The layout commits an image, so a content change needs a fresh commit or
+    // the new page would transfer and never be shown.
+    if (display) display.invalidateLayout();
+    offscreen.loadFile(contentPage());
+    return;
+  }
+
+  // Stop streaming immediately: any frame we send would overwrite the clip.
+  nativeVideoActive = true;
+
+  try {
+    setVideoStatus('Converting video…');
+    const mp4Path = await transcodeForPanel(
+      media.path,
+      {
+        width: WIDTH,
+        height: HEIGHT,
+        fit: media.fit,
+        cacheBase: app.getPath('userData'),
+      },
+      (progress) => {
+        if (job !== videoJob) return;
+        setVideoStatus(`Converting video… ${Math.round(progress * 100)}%`);
+      }
+    );
+    if (job !== videoJob) return; // superseded while converting
+
+    const mp4 = fs.readFileSync(mp4Path);
+    setVideoStatus('Uploading to panel…');
+
+    if (!display) throw new Error('Panel is not connected.');
+    await display.playVideo(mp4, (sent, total) => {
+      if (job !== videoJob) return;
+      setVideoStatus(`Uploading to panel… ${Math.round((sent / total) * 100)}%`);
+    });
+    if (job !== videoJob) return;
+
+    setVideoStatus('Playing on panel');
+    console.log(`Native playback started (${(mp4.length / 1048576).toFixed(1)} MB).`);
+  } catch (err) {
+    console.error('Native video failed:', err.message);
+    setVideoStatus(null);
+    deviceError = err.message;
+    // Fall back to streaming the file as frames rather than leaving it blank.
+    nativeVideoActive = false;
+    if (offscreen && !offscreen.isDestroyed()) {
+      if (display) display.invalidateLayout();
+      offscreen.loadFile(contentPage());
+    }
+  }
+}
+
+/** Kept for callers that just want the current content re-applied. */
 function loadContent() {
-  if (!offscreen || offscreen.isDestroyed()) return;
-  // The layout is what commits an image to the screen, and it is normally sent
-  // only once. Switching content needs a fresh commit or the new page would be
-  // transferred and never shown.
-  if (display) display.invalidateLayout();
-  offscreen.loadFile(contentPage());
+  applyContent();
 }
 
 function listThemes() {
@@ -360,6 +444,8 @@ function broadcastStatus() {
     width: WIDTH,
     height: HEIGHT,
     error: deviceError,
+    videoStatus,
+    nativeVideo: nativeVideoActive,
   });
 }
 

@@ -133,6 +133,39 @@ class LcdDisplay {
     this._layoutSelected = false;
   }
 
+  /**
+   * Hand a whole H.264 clip to the panel's own decoder.
+   *
+   * Verified on hardware: plays smoothly at full rate with no USB traffic and
+   * no flicker, which frame-streaming cannot match.
+   *
+   * Order matters. The widget must be declared BEFORE the upload so the panel
+   * knows to expect video, and LcdInfo must be re-sent AFTER it to start
+   * playback - uploading alone leaves the first frame frozen on screen.
+   * NexLinq does the same, waiting 100ms before that second LcdInfo.
+   */
+  async playVideo(mp4, onProgress) {
+    if (!this._configured) await this.configure();
+
+    const widget = {
+      layoutIndex: P.LAYOUT_FULLSCREEN,
+      index: 0,
+      count: 1,
+      mode: 1, // video
+    };
+
+    await this.device.setMediaWidget(widget, 200);
+    await this.device.sendVideo(mp4, onProgress);
+
+    await new Promise((r) => setTimeout(r, 100));
+    await this.device.setMediaWidget(widget, 200);
+
+    // The panel now owns the screen; the next still frame must re-establish
+    // background-image mode.
+    this._layoutSelected = false;
+    return mp4.length;
+  }
+
   close() {
     this.device.close();
   }

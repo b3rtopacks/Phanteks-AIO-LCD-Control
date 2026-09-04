@@ -124,6 +124,9 @@ window.control.onStatus((status) => {
 
   if (status.error) {
     el('status-text').textContent = status.error;
+  } else if (status.videoStatus) {
+    // Converting or uploading a clip for the panel's own decoder.
+    el('status-text').textContent = status.videoStatus;
   } else if (status.connected) {
     el('status-text').textContent = `${status.device || 'Panel'} · ${status.fps} fps`;
   } else {
@@ -136,7 +139,11 @@ window.control.onStatus((status) => {
 
   el('info-device').textContent = status.connected ? status.device : 'Not connected';
   el('info-res').textContent = `${status.width} × ${status.height}`;
-  el('info-fps').textContent = status.connected ? `${status.fps} fps` : '—';
+  el('info-fps').textContent = status.nativeVideo
+    ? 'native playback'
+    : status.connected
+      ? `${status.fps} fps`
+      : '—';
   el('info-frame').textContent = status.connected
     ? `${status.frameKB} KB · ${status.frameMs} ms`
     : '—';

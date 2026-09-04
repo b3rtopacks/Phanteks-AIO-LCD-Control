@@ -65,6 +65,16 @@ async function main() {
       `\n\nUploaded in ${secs.toFixed(1)}s ` +
         `(${(video.length / 1024 / secs).toFixed(0)} KB/s).`
     );
+
+    // Re-send the widget description to start playback. CheckLcdVideo does the
+    // same once the upload finishes - Task.Delay(100), SetLcdInfo, Delay(200) -
+    // so LcdInfo commits a video exactly as it commits an image.
+    await new Promise((r) => setTimeout(r, 100));
+    console.log('Committing (re-sending LcdInfo) to start playback...');
+    await device.setMediaWidget(
+      { layoutIndex: P.LAYOUT_FULLSCREEN, index: 0, count: 1, mode: 1 },
+      200
+    );
     console.log('\nWatch the panel: the clip should be playing on its own now,');
     console.log('with nothing further being sent over USB.');
   } finally {

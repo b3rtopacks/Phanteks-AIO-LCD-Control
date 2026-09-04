@@ -1,0 +1,181 @@
+'use strict';
+/**
+ * Transcoding for the panel's native video path.
+ *
+ * The panel decodes H.264 itself, so a clip is uploaded once and plays locally
+ * at full rate with no USB traffic and no per-frame commit. The encoder limits
+ * come from NexLinq's own converter (LibFFmpeg.FFmpegConverter.CutVideo):
+ *
+ *   ffmpeg -y -i in -an -vf "...,scale=W:H" -c:v h264_nvenc -b:v {kbps}k -r {fps}
+ *
+ * with frame rate capped at 30, bitrate at 3000 kb/s, and a 60 MB ceiling.
+ *
+ * GIFs go through the same path - ffmpeg reads them happily, and a GIF played
+ * by the panel is far smoother than streaming its frames over USB.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { execFile, spawn } = require('child_process');
+
+const P = require('./protocol');
+
+/** Bundled binary, so this does not depend on NexLinq being installed. */
+function ffmpegPath() {
+  let p = require('ffmpeg-static');
+  // In a packaged app the binary is unpacked beside the asar archive.
+  if (p && p.includes('app.asar') && !fs.existsSync(p)) {
+    p = p.replace('app.asar', 'app.asar.unpacked');
+  }
+  return p;
+}
+
+const VIDEO_EXTS = ['.mp4', '.webm', '.mkv', '.mov', '.m4v', '.avi', '.gif'];
+
+/** True when a file should go down the native video path rather than framing. */
+const isPlayable = (filePath) =>
+  VIDEO_EXTS.some((ext) => filePath.toLowerCase().endsWith(ext));
+
+/** Where transcoded clips are cached between runs. */
+function cacheDir(base) {
+  const dir = path.join(base || os.tmpdir(), 'aio-lcd-video');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/**
+ * Cache key covers the source path, its size and mtime, and the output shape,
+ * so editing or replacing a file re-transcodes but re-selecting one does not.
+ */
+function cacheKey(filePath, width, height) {
+  const stat = fs.statSync(filePath);
+  return crypto
+    .createHash('sha1')
+    .update(`${filePath}|${stat.size}|${stat.mtimeMs}|${width}x${height}`)
+    .digest('hex')
+    .slice(0, 16);
+}
+
+/** Probe duration and frame rate. Returns nulls rather than throwing. */
+function probe(filePath) {
+  return new Promise((resolve) => {
+    execFile(
+      ffmpegPath(),
+      ['-hide_banner', '-i', filePath],
+      { windowsHide: true, timeout: 30000 },
+      (_err, _stdout, stderr) => {
+        const text = stderr || '';
+        const dur = text.match(/Duration: (\d{2}):(\d{2}):(\d{2})\.(\d{2})/);
+        const fps = text.match(/(\d+(?:\.\d+)?)\s*fps/);
+        resolve({
+          duration: dur
+            ? Number(dur[1]) * 3600 + Number(dur[2]) * 60 + Number(dur[3]) + Number(dur[4]) / 100
+            : null,
+          frameRate: fps ? Number(fps[1]) : null,
+        });
+      }
+    );
+  });
+}
+
+/**
+ * Choose a bitrate that keeps the finished file under the panel's ceiling.
+ * Falls back to the cap when duration is unknown.
+ */
+function chooseBitrateKbps(durationSeconds) {
+  if (!durationSeconds || durationSeconds <= 0) return P.VIDEO_MAX_KBPS;
+  // Aim at 85% of the ceiling to leave room for container overhead.
+  const budgetBits = P.VIDEO_MAX_BYTES * 8 * 0.85;
+  const kbps = Math.floor(budgetBits / durationSeconds / 1000);
+  return Math.max(300, Math.min(P.VIDEO_MAX_KBPS, kbps));
+}
+
+/**
+ * Transcode a video or GIF for the panel.
+ *
+ * @param {string} input
+ * @param {{width:number,height:number,fit?:string,cacheBase?:string}} options
+ * @param {(progress:number)=>void} [onProgress] 0..1
+ * @returns {Promise<string>} path to the transcoded MP4
+ */
+async function transcodeForPanel(input, options, onProgress) {
+  const { width, height, fit = 'cover', cacheBase } = options;
+
+  const out = path.join(cacheDir(cacheBase), `${cacheKey(input, width, height)}-${fit}.mp4`);
+  if (fs.existsSync(out) && fs.statSync(out).size > 0) {
+    if (onProgress) onProgress(1);
+    return out; // already converted
+  }
+
+  const info = await probe(input);
+  const fps = Math.min(P.VIDEO_MAX_FPS, Math.round(info.frameRate || P.VIDEO_MAX_FPS));
+  const kbps = chooseBitrateKbps(info.duration);
+
+  // 'cover' fills the panel and crops the overflow; 'contain' letterboxes.
+  const scale =
+    fit === 'contain'
+      ? `scale=${width}:${height}:force_original_aspect_ratio=decrease,` +
+        `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black`
+      : `scale=${width}:${height}:force_original_aspect_ratio=increase,` +
+        `crop=${width}:${height}`;
+
+  const args = [
+    '-hide_banner',
+    '-y',
+    '-i', input,
+    '-an', // the panel has no speaker
+    '-vf', `${scale},format=yuv420p`,
+    '-c:v', 'libx264',
+    '-preset', 'veryfast',
+    '-b:v', `${kbps}k`,
+    '-maxrate', `${kbps}k`,
+    '-bufsize', `${kbps * 2}k`,
+    '-r', String(fps),
+    '-movflags', '+faststart',
+    out,
+  ];
+
+  await new Promise((resolve, reject) => {
+    const proc = spawn(ffmpegPath(), args, { windowsHide: true });
+    let stderr = '';
+
+    proc.stderr.on('data', (chunk) => {
+      const text = chunk.toString();
+      stderr += text;
+      if (stderr.length > 8000) stderr = stderr.slice(-4000);
+
+      if (onProgress && info.duration) {
+        const m = text.match(/time=(\d{2}):(\d{2}):(\d{2})\.(\d{2})/);
+        if (m) {
+          const secs = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 100;
+          onProgress(Math.max(0, Math.min(1, secs / info.duration)));
+        }
+      }
+    });
+
+    proc.on('error', reject);
+    proc.on('close', (code) =>
+      code === 0
+        ? resolve()
+        : reject(new Error(`ffmpeg exited with ${code}: ${stderr.split('\n').slice(-3).join(' ')}`))
+    );
+  });
+
+  if (!fs.existsSync(out)) throw new Error('Transcode produced no output.');
+
+  const size = fs.statSync(out).size;
+  if (size > P.VIDEO_MAX_BYTES) {
+    fs.unlinkSync(out);
+    throw new Error(
+      `Converted clip is ${(size / 1048576).toFixed(1)}MB, over the panel's ` +
+        `${(P.VIDEO_MAX_BYTES / 1048576).toFixed(0)}MB limit. Try a shorter clip.`
+    );
+  }
+
+  if (onProgress) onProgress(1);
+  return out;
+}
+
+module.exports = { transcodeForPanel, isPlayable, probe, ffmpegPath };
