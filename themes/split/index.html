@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Split</title>
+    <link rel="stylesheet" href="../_shared/panel.css" />
+    <style>
+      /*
+       * Two columns rather than a grid of tiles.
+       *
+       * The panel is more than twice as wide as it is tall, so a row of square
+       * cards wastes the shape. This gives the left third to the clock and
+       * weather, and stacks the readings down the right as full-width rows -
+       * each one a label, a number and a long bar, which is far easier to
+       * compare at a glance than four separate rings.
+       */
+      .stage { flex-direction: row; padding: 32px 40px; gap: 40px; }
+
+      /* ---------- left column ---------- */
+
+      .side {
+        width: 460px; flex: none;
+        display: flex; flex-direction: column; justify-content: center;
+        gap: 6px; padding-right: 40px;
+        border-right: 1px solid var(--edge);
+      }
+      .side .time { font-size: 150px; font-weight: 200; letter-spacing: -7px; line-height: 1; }
+      .side .time .ampm {
+        font-size: 40px; font-weight: 500; color: var(--muted);
+        letter-spacing: 1px; margin-left: 12px; vertical-align: 26px;
+      }
+      .side .weekday {
+        font-size: 42px; font-weight: 600; letter-spacing: 6px;
+        text-transform: uppercase; margin-top: 6px;
+      }
+      .side .date { font-size: 28px; color: var(--muted); letter-spacing: 3px; }
+
+      .wx {
+        margin-top: 34px; padding-top: 24px; border-top: 1px solid var(--edge);
+        display: flex; align-items: center; gap: 18px;
+      }
+      .wx[hidden] { display: none !important; }
+      .wx .icon { font-size: 46px; color: var(--muted); }
+      .wx .t { font-size: 62px; font-weight: 300; line-height: 1; }
+      .wx .t .unit { font-size: 26px; }
+      .wx .meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+      .wx .cond {
+        font-size: 24px; color: var(--text);
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      .wx .place { font-size: 21px; color: var(--muted); letter-spacing: 2px; }
+
+      /* ---------- right column ---------- */
+
+      .rows {
+        flex: 1; min-width: 0;
+        display: flex; flex-direction: column; justify-content: center; gap: 26px;
+      }
+
+      .rowitem { display: grid; grid-template-columns: 200px 1fr; gap: 10px 28px; align-items: center; }
+      .rowitem[hidden] { display: none !important; }
+
+      .rowitem .label { font-size: 24px; letter-spacing: 5px; }
+      .rowitem .label .icon { font-size: 30px; }
+
+      .rowitem .read { display: flex; align-items: baseline; gap: 26px; }
+      .rowitem .value { font-size: 68px; }
+      .rowitem .unit { font-size: 27px; }
+      .rowitem .sub { font-size: 22px; letter-spacing: 1px; }
+
+      /* The bar spans the whole row width, under both columns. */
+      .rowitem .bar { grid-column: 1 / -1; height: 16px; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <aside class="side">
+        <div class="time"><span id="time">--:--</span><span class="ampm" id="ampm"></span></div>
+        <div class="weekday" id="weekday">&nbsp;</div>
+        <div class="date" id="date">&nbsp;</div>
+
+        <div class="wx" id="wx" hidden>
+          <i data-icon="thermometer"></i>
+          <div class="t"><span id="wx-temp">--</span><span class="unit" id="wx-unit">°C</span></div>
+          <div class="meta">
+            <span class="cond" id="wx-cond">&nbsp;</span>
+            <span class="place" id="wx-place">&nbsp;</span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="rows">
+        <section class="rowitem" id="row-cpu">
+          <div class="label"><i data-icon="cpu"></i>CPU</div>
+          <div class="read">
+            <div><span class="value" id="cpu-val">--</span><span class="unit" id="cpu-unit">°C</span></div>
+            <div class="sub" id="cpu-sub">&nbsp;</div>
+          </div>
+          <div class="bar"><span id="cpu-bar"></span></div>
+        </section>
+
+        <section class="rowitem" id="row-gpu">
+          <div class="label"><i data-icon="gpu"></i>GPU</div>
+          <div class="read">
+            <div><span class="value" id="gpu-val">--</span><span class="unit" id="gpu-unit">°C</span></div>
+            <div class="sub" id="gpu-sub">&nbsp;</div>
+          </div>
+          <div class="bar"><span id="gpu-bar"></span></div>
+        </section>
+
+        <section class="rowitem" id="row-mem">
+          <div class="label"><i data-icon="memory"></i>RAM</div>
+          <div class="read">
+            <div><span class="value" id="mem-val">--</span><span class="unit">%</span></div>
+            <div class="sub" id="mem-sub">&nbsp;</div>
+          </div>
+          <div class="bar"><span id="mem-bar"></span></div>
+        </section>
+
+        <section class="rowitem" id="row-disk">
+          <div class="label"><i data-icon="disk"></i>DISK</div>
+          <div class="read">
+            <div><span class="value" id="disk-val">--</span><span class="unit">%</span></div>
+            <div class="sub" id="disk-sub">&nbsp;</div>
+          </div>
+          <div class="bar"><span id="disk-bar"></span></div>
+        </section>
+      </main>
+    </div>
+
+    <script src="../_shared/widgets.js"></script>
+    <script src="theme.js"></script>
+  </body>
+</html>

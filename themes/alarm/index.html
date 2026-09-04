@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Alarm clock</title>
+    <link rel="stylesheet" href="../_shared/panel.css" />
+    <style>
+      /*
+       * Bedside alarm clock.
+       *
+       * Real seven-segment digits, drawn as SVG polygons rather than set in a
+       * font: nothing extra to ship, and the unlit segments stay faintly
+       * visible behind the lit ones - which is the detail that makes a cheap
+       * LCD clock read as one.
+       *
+       * Amber on black is deliberate. It is about the highest-contrast thing
+       * this panel can show, it survives JPEG better than fine detail, and a
+       * black background means most of the screen is genuinely off.
+       */
+      :root {
+        --lit: #ff9d21;
+        --unlit: #2a1301;   /* ghost segments */
+        --dim: #b06a12;
+      }
+
+      body { background: #000; }
+
+      .stage {
+        padding: 26px 56px 30px;
+        justify-content: space-between;
+      }
+
+      /* ---------- top line ---------- */
+
+      .topline {
+        display: flex; align-items: center; justify-content: space-between;
+        font-size: 30px; font-weight: 600; letter-spacing: 7px;
+        color: var(--dim); text-transform: uppercase;
+      }
+      .topline .place {
+        letter-spacing: 4px;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        max-width: 640px;
+      }
+
+      /* ---------- the digits ---------- */
+
+      .clockrow {
+        display: flex; align-items: center; justify-content: center;
+        gap: 30px; flex: 1; min-height: 0;
+      }
+
+      /* Each digit keeps its own aspect; height drives the size. */
+      .clockgroup { display: flex; align-items: flex-end; gap: 30px; }
+      .digits { display: flex; align-items: center; gap: 14px; }
+      .digits svg { height: 300px; width: auto; display: block; }
+
+      .seg-off { fill: var(--unlit); }
+      .seg-on  { fill: var(--lit); }
+
+      /* The colon is two dots, not a glyph, so it lines up with the segments. */
+      .colon { display: flex; flex-direction: column; justify-content: center; gap: 74px; padding: 0 6px; }
+      .colon i { width: 26px; height: 26px; border-radius: 50%; background: var(--lit); display: block; }
+      .colon.dim i { background: var(--dim); }
+
+      .secs {
+        font-size: 84px; font-weight: 500; color: var(--dim);
+        letter-spacing: -2px; line-height: 1;
+        padding-bottom: 18px;
+      }
+
+      /* ---------- day and date ---------- */
+
+      .dayline {
+        display: flex; align-items: baseline; justify-content: center; gap: 26px;
+        color: var(--lit);
+      }
+      .dayline .weekday {
+        font-size: 44px; font-weight: 600; letter-spacing: 12px; text-transform: uppercase;
+      }
+      .dayline .date { font-size: 36px; font-weight: 400; letter-spacing: 5px; color: var(--dim); }
+
+      /* ---------- bottom strip ---------- */
+
+      .strip {
+        display: flex; justify-content: center; gap: 64px;
+        padding-top: 20px; border-top: 2px solid #3a1d02;
+      }
+      .cell { display: flex; align-items: baseline; gap: 12px; }
+      .cell .k {
+        font-size: 24px; font-weight: 600; letter-spacing: 5px;
+        color: var(--dim); text-transform: uppercase;
+      }
+      .cell .v { font-size: 46px; font-weight: 500; color: var(--lit); line-height: 1; }
+      .cell .u { font-size: 24px; color: var(--dim); margin-left: 2px; }
+
+      /* Severity, in the two colours a clock like this would actually have. */
+      .cell.warn .v { color: #ffd166; }
+      .cell.hot  .v { color: #ff4d3d; }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="topline">
+        <span id="ampm">&nbsp;</span>
+        <span class="place" id="place">&nbsp;</span>
+      </div>
+
+      <div class="clockrow">
+        <!-- Grouped so the seconds bottom-align to the digits, while the
+             group as a whole stays centred in the row. -->
+        <div class="clockgroup">
+          <div class="digits" id="digits"></div>
+          <div class="secs" id="secs">--</div>
+        </div>
+      </div>
+
+      <div class="dayline">
+        <span class="weekday" id="weekday">&nbsp;</span>
+        <span class="date" id="date">&nbsp;</span>
+      </div>
+
+      <div class="strip" id="strip"></div>
+    </div>
+
+    <script src="../_shared/widgets.js"></script>
+    <script src="theme.js"></script>
+  </body>
+</html>

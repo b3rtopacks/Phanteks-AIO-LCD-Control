@@ -23,7 +23,7 @@ const SHOTS = [
     width: 1080,
     height: 720,
   },
-  ...['default', 'clock', 'dashboard', 'minimal', 'media'].map((theme) => ({
+  ...['default', 'clock', 'dashboard', 'minimal', 'alarm', 'split', 'media'].map((theme) => ({
     name: `theme-${theme}.png`,
     page: path.join(ROOT, 'themes', theme, 'index.html'),
     preload: path.join(__dirname, 'stub-theme-preload.js'),

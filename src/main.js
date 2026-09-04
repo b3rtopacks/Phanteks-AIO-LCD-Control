@@ -802,6 +802,9 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 function shutdown() {
+  // Logged so a clean exit is distinguishable from a kill or a crash: an
+  // abrupt end to the health lines with no 'stopped' after it did not quit.
+  if (!quitting) logToFile('stopped; clean shutdown');
   quitting = true;
   if (sensorTimer) clearInterval(sensorTimer);
   if (statusTimer) clearInterval(statusTimer);
