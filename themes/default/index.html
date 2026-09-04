@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Default theme</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="stage">
+      <header class="bar">
+        <div class="clock">
+          <span id="time">--:--</span><span id="ampm" class="ampm"></span>
+        </div>
+        <div class="date" id="date">&nbsp;</div>
+      </header>
+
+      <main class="cards">
+        <section class="card" id="card-cpu">
+          <div class="label">CPU</div>
+          <div class="gauge">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="track" cx="60" cy="60" r="52" />
+              <circle class="fill" id="ring-cpu" cx="60" cy="60" r="52" />
+            </svg>
+            <div class="readout">
+              <span class="value" id="cpu-usage">--</span><span class="unit">%</span>
+            </div>
+          </div>
+          <div class="sub"><span id="cpu-temp">--</span> &middot; <span id="cpu-name">&nbsp;</span></div>
+        </section>
+
+        <section class="card" id="card-gpu">
+          <div class="label">GPU</div>
+          <div class="gauge">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="track" cx="60" cy="60" r="52" />
+              <circle class="fill" id="ring-gpu" cx="60" cy="60" r="52" />
+            </svg>
+            <div class="readout">
+              <span class="value" id="gpu-temp">--</span><span class="unit">&deg;</span>
+            </div>
+          </div>
+          <div class="sub"><span id="gpu-usage">--</span>% &middot; <span id="gpu-power">--</span> W</div>
+        </section>
+
+        <section class="card" id="card-mem">
+          <div class="label">MEMORY</div>
+          <div class="gauge">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="track" cx="60" cy="60" r="52" />
+              <circle class="fill" id="ring-mem" cx="60" cy="60" r="52" />
+            </svg>
+            <div class="readout">
+              <span class="value" id="mem-pct">--</span><span class="unit">%</span>
+            </div>
+          </div>
+          <div class="sub"><span id="mem-used">--</span> / <span id="mem-total">--</span> GB</div>
+        </section>
+      </main>
+    </div>
+
+    <script src="theme.js"></script>
+  </body>
+</html>

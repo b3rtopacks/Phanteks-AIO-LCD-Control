@@ -3,15 +3,40 @@
   "version": "0.1.0",
   "private": true,
   "description": "Custom controller for the Phanteks LCD6-HD AIO cooler screen",
-  "main": "src/index.js",
+  "main": "src/main.js",
   "type": "commonjs",
   "scripts": {
+    "start": "electron .",
     "probe": "node src/probe.js",
-    "descriptors": "node src/descriptors.js"
+    "descriptors": "node src/descriptors.js",
+    "verify": "node src/verify.js",
+    "dist": "electron-builder --win nsis"
   },
   "dependencies": {
     "jpeg-js": "^0.4.4",
     "node-hid": "^3.1.2",
     "usb": "^2.14.0"
+  },
+  "devDependencies": {
+    "electron": "^44.1.1",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "dev.daryl.aiolcd",
+    "productName": "AIO LCD",
+    "files": [
+      "src/**/*",
+      "themes/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }

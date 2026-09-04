@@ -65,6 +65,7 @@ class LcdDisplay {
     this.device = new LcdDevice(options);
     this.quality = options.quality || DEFAULT_QUALITY;
     this.brightness = options.brightness ?? 100;
+    this.layoutSettleMs = options.layoutSettleMs ?? 0;
     this._configured = false;
   }
 
@@ -108,8 +109,10 @@ class LcdDisplay {
 
     const image = encodeFrame(rgba, this.quality);
     await this.device.sendImage(image, P.BG_SLOT, onProgress);
-    // The layout command is what actually triggers the redraw.
-    await this.device.setLayout(P.LAYOUT_FULLSCREEN);
+    // The layout command is what actually triggers the redraw. NexLinq settles
+    // 200ms after it at startup, but that is dead time between streamed frames,
+    // so continuous rendering drives it down via layoutSettleMs.
+    await this.device.setLayout(P.LAYOUT_FULLSCREEN, this.layoutSettleMs);
     return image.length;
   }
 
