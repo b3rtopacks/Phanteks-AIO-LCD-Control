@@ -49,6 +49,7 @@ let weather = null;
 let settings = null;
 let sensorTimer = null;
 let statusTimer = null;
+let watchdogTimer = null;
 let quitting = false;
 
 /**
@@ -120,6 +121,84 @@ function logToFile(message) {
     fs.appendFileSync(file, `${new Date().toISOString()}  ${message}\n`);
   } catch {
     // Logging must never be the thing that breaks the app.
+  }
+}
+
+// Nothing should be able to die quietly. A packaged app has no console, so
+// without this a crash leaves only a frozen panel and no explanation.
+process.on('uncaughtException', (err) => {
+  logToFile(`uncaughtException: ${err && err.stack ? err.stack : err}`);
+});
+process.on('unhandledRejection', (reason) => {
+  logToFile(`unhandledRejection: ${reason && reason.stack ? reason.stack : reason}`);
+});
+
+/* ------------------------------------------------------------- watchdog */
+
+/** When a frame last reached the panel. Drives recovery. */
+let lastFrameOkAt = Date.now();
+
+/** Escalation level of the last recovery attempt, reset by a good frame. */
+let recoveryStep = 0;
+
+const WATCHDOG_INTERVAL_MS = 10000;
+/** Longer than any legitimate gap: sensors tick every second. */
+const STALL_AFTER_MS = 25000;
+
+/**
+ * Bring the panel back when frames stop.
+ *
+ * Escalates, because the cheap fix usually works and the expensive one is
+ * disruptive: reload the page, then rebuild the render process, then reopen the
+ * USB device. Anything that leaves the panel frozen with the app still running
+ * is a bug in its own right - a stuck display should heal itself.
+ */
+async function recover(reason) {
+  recoveryStep = Math.min(recoveryStep + 1, 3);
+  logToFile(`recovery step ${recoveryStep}: ${reason}`);
+
+  try {
+    if (recoveryStep === 1) {
+      loadContent(); // reload the page; cheapest and fixes a wedged renderer
+      return;
+    }
+
+    if (recoveryStep === 2) {
+      if (offscreen && !offscreen.isDestroyed()) offscreen.destroy();
+      offscreen = null;
+      createOffscreen();
+      return;
+    }
+
+    // Last resort: the device itself. Reopening also clears a stuck transfer.
+    if (display) {
+      try {
+        display.close();
+      } catch { /* already gone */ }
+    }
+    display = new LcdDisplay();
+    display.open();
+    await display.configure({
+      brightness: settings.values.brightness,
+      flipped: settings.values.flipped,
+    });
+    deviceError = null;
+    loadContent();
+    logToFile('recovery: device reopened');
+  } catch (err) {
+    deviceError = err.message;
+    logToFile(`recovery step ${recoveryStep} failed: ${err.message}`);
+  }
+}
+
+function watchdog() {
+  // Native playback is meant to be silent - the panel is doing the work.
+  if (nativeVideoActive || !display) return;
+
+  const idle = Date.now() - lastFrameOkAt;
+  if (idle > STALL_AFTER_MS) {
+    lastFrameOkAt = Date.now(); // don't retry every tick
+    recover(`no frame for ${Math.round(idle / 1000)}s`);
   }
 }
 
@@ -210,6 +289,8 @@ async function onPaint(_event, _dirty, image) {
     lastFrameBytes = jpeg.length;
     deviceError = null;
     lastError = null;
+    lastFrameOkAt = Date.now();
+    recoveryStep = 0;
 
     sendPreview(jpeg);
     dumpFrame(jpeg);
@@ -411,9 +492,16 @@ function createOffscreen() {
     const where = source ? `${source.split(/[\\/]/).pop()}:${line}` : 'theme';
     console.log(`[theme ${where}] ${message}`);
   });
-  offscreen.webContents.on('render-process-gone', (_e, details) =>
-    console.error('Theme renderer gone:', details.reason)
-  );
+  offscreen.webContents.on('render-process-gone', (_e, details) => {
+    console.error('Theme renderer gone:', details.reason);
+    if (quitting) return;
+    logToFile('render process gone: ' + details.reason);
+    recover('render process gone');
+  });
+  offscreen.webContents.on('unresponsive', () => {
+    logToFile('render process unresponsive');
+    recover('render process unresponsive');
+  });
   offscreen.webContents.on('did-fail-load', (_e, code, description, url) =>
     console.error(`Theme failed to load (${code} ${description}): ${url}`)
   );
@@ -486,6 +574,18 @@ let statusTicks = 0;
 
 function broadcastStatus() {
   currentFps = framesThisWindow / (STATUS_INTERVAL_MS / 1000);
+
+  // Periodic health line: distinguishes a leak (memory climbing) from a hang
+  // (frames stopped) after the app has been left running for hours.
+  if (statusTicks % 300 === 0) {
+    const mb = (n) => Math.round(n / 1048576);
+    const mem = process.memoryUsage();
+    logToFile(
+      `health: rss=${mb(mem.rss)}MB heap=${mb(mem.heapUsed)}/${mb(mem.heapTotal)}MB ` +
+        `ext=${mb(mem.external)}MB fps=${currentFps.toFixed(1)} ` +
+        `sinceFrame=${Math.round((Date.now() - lastFrameOkAt) / 1000)}s`
+    );
+  }
 
   // Occasional console line so throughput is visible when run from a terminal.
   if (++statusTicks % 10 === 0) {
@@ -660,6 +760,7 @@ if (!app.requestSingleInstanceLock()) {
     createOffscreen();
     await startSensorLoop();
     statusTimer = setInterval(broadcastStatus, STATUS_INTERVAL_MS);
+    watchdogTimer = setInterval(watchdog, WATCHDOG_INTERVAL_MS);
   });
 }
 
@@ -667,6 +768,7 @@ function shutdown() {
   quitting = true;
   if (sensorTimer) clearInterval(sensorTimer);
   if (statusTimer) clearInterval(statusTimer);
+  if (watchdogTimer) clearInterval(watchdogTimer);
   if (display) {
     try {
       display.close();

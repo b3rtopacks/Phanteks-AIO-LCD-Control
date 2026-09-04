@@ -28,6 +28,8 @@ class LcdDevice {
     this.epOut = null;
     this.hid = null;
     this.hidInfo = null;
+    /** Callers awaiting an input report; see _deliver. */
+    this._waiters = [];
   }
 
   get isOpen() {
@@ -59,6 +61,9 @@ class LcdDevice {
     this.hidInfo = candidates[0];
     try {
       this.hid = new HID.HID(this.hidInfo.path);
+      // Attached ONCE. Every reply is routed through _deliver.
+      this.hid.on('data', (data) => this._deliver(data));
+      this.hid.on('error', () => this._failWaiters());
     } catch (err) {
       throw new Error(
         `Could not open the HID interface: ${err.message}\n` +
@@ -140,25 +145,52 @@ class LcdDevice {
    */
   readReply(timeoutMs = 2000, expectedCmd = null) {
     if (!this.hid) throw new Error('Device is not open.');
+
     return new Promise((resolve) => {
-      let settled = false;
-      const finish = (value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        this.hid.removeListener('data', onData);
-        this.hid.removeListener('error', onError);
-        resolve(value);
-      };
-      const onData = (data) => {
-        if (expectedCmd !== null && data[1] !== expectedCmd) return; // not ours
-        finish(data);
-      };
-      const onError = () => finish(null);
-      const timer = setTimeout(() => finish(null), timeoutMs);
-      this.hid.on('data', onData);
-      this.hid.on('error', onError);
+      const waiter = { expectedCmd, resolve, timer: null };
+      waiter.timer = setTimeout(() => {
+        this._waiters = this._waiters.filter((w) => w !== waiter);
+        resolve(null);
+      }, timeoutMs);
+      this._waiters.push(waiter);
     });
+  }
+
+  /**
+   * Deliver one input report to whichever caller is waiting for it.
+   *
+   * A single persistent listener feeds this. The previous version attached and
+   * removed a listener per reply, and since a frame is ~130 acknowledged pages
+   * that meant on the order of a thousand attach/detach cycles per second -
+   * each one starting and stopping node-hid's native read loop. Cheap per call,
+   * ruinous over hours.
+   */
+  _deliver(data) {
+    if (!this._waiters.length) return;
+
+    // Prefer the first waiter expecting this command; fall back to one that
+    // accepts anything, so an unmatched reply cannot stall the queue.
+    let index = this._waiters.findIndex(
+      (w) => w.expectedCmd !== null && data && data[1] === w.expectedCmd
+    );
+    if (index === -1) {
+      index = this._waiters.findIndex((w) => w.expectedCmd === null);
+    }
+    if (index === -1) return; // nobody wants it; let it drop
+
+    const [waiter] = this._waiters.splice(index, 1);
+    clearTimeout(waiter.timer);
+    waiter.resolve(data);
+  }
+
+  /** Fail every pending reply, e.g. when the device errors or closes. */
+  _failWaiters() {
+    const waiters = this._waiters;
+    this._waiters = [];
+    for (const w of waiters) {
+      clearTimeout(w.timer);
+      w.resolve(null);
+    }
   }
 
   /** Write one 512-byte bulk packet. */
@@ -324,6 +356,7 @@ class LcdDevice {
   }
 
   _closeHid() {
+    this._failWaiters();
     if (this.hid) {
       try {
         this.hid.close();
