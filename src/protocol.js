@@ -158,6 +158,103 @@ const pageCount = (media) => Math.ceil(media.length / BULK_PAYLOAD_LEN);
 /** Extract the acknowledged page number from a 512-byte device reply. */
 const parseAckPage = (reply) => readUInt24BE(reply, ACK_PAGE_OFFSET);
 
+// ---------------------------------------------------------------------------
+// Images (HID channel)
+//
+// Images do NOT use the bulk pipe - that carries video. Stills are chunked
+// across HID reports at a fixed 1012 bytes per page. Reference: WriteImage.
+// ---------------------------------------------------------------------------
+
+/** Fixed image chunk size. 12B header + 1012B fits inside a 1025B report. */
+const IMAGE_CHUNK_LEN = 1012;
+const IMAGE_HEADER_LEN = 12;
+
+/** Slot 255 is the background layer and must be JPEG; other slots are PNG. */
+const BG_SLOT = 255;
+
+/** Pages needed to transfer an image. */
+const imagePageCount = (image) => Math.ceil(image.length / IMAGE_CHUNK_LEN);
+
+/**
+ * Build one HID image page.
+ *
+ *   [0]      report ID
+ *   [1]      LcdImage (40)
+ *   [2..5]   total image length, 32-bit BE
+ *   [6..8]   page number, 24-bit BE
+ *   [9..10]  chunk length + 1, 16-bit BE
+ *   [11]     image slot
+ *   [12..]   payload
+ *
+ * The "+1" on the chunk length is what the firmware expects - it counts the
+ * slot byte at [11] along with the payload.
+ */
+function buildImagePacket(reportLength, { image, page, slot = BG_SLOT }) {
+  const total = imagePageCount(image);
+  if (page >= total) throw new Error(`Page ${page} is past the end (${total} pages).`);
+
+  const start = page * IMAGE_CHUNK_LEN;
+  const chunkLen = Math.min(IMAGE_CHUNK_LEN, image.length - start);
+
+  const buf = Buffer.alloc(reportLength);
+  buf[0] = HID_REPORT_ID;
+  buf[1] = Cmd.LcdImage;
+  buf.writeUInt32BE(image.length, 2);
+  writeUInt24BE(buf, page, 6);
+  buf.writeUInt16BE(chunkLen + 1, 9);
+  buf[11] = slot;
+  image.copy(buf, IMAGE_HEADER_LEN, start, start + chunkLen);
+  return buf;
+}
+
+/**
+ * Build the display-config report (LcdDetail, cmd 42).
+ *
+ *   [9..10]  payload length (always 9)
+ *   [11]     display mode
+ *   [12]     brightness (0-255)
+ *   [13]     direction (rotation)
+ *   [14]     background mode - 0 selects the image layer
+ *   [15]     flags: bit0 = fahrenheit, bit1 = flipLayout, bit2 = power
+ *   [16..19] background colour, A R G B
+ */
+function buildConfigPacket(
+  reportLength,
+  {
+    mode = 0,
+    power = 1,
+    brightness = 100,
+    direction = 0,
+    flipLayout = 0,
+    celsius = true,
+    bgMode = 0,
+    bgColor = { a: 255, r: 0, g: 0, b: 0 },
+  } = {}
+) {
+  if (brightness < 0 || brightness > 255) {
+    throw new Error(`Brightness ${brightness} is outside 0-255.`);
+  }
+  const flags = (celsius ? 0 : 1) | (flipLayout << 1) | (power << 2);
+
+  const buf = Buffer.alloc(reportLength);
+  buf[0] = HID_REPORT_ID;
+  buf[1] = Cmd.LcdDetail;
+  buf.writeUInt16BE(9, 9);
+  buf[11] = mode;
+  buf[12] = brightness;
+  buf[13] = direction;
+  buf[14] = bgMode;
+  buf[15] = flags;
+  buf[16] = bgColor.a;
+  buf[17] = bgColor.r;
+  buf[18] = bgColor.g;
+  buf[19] = bgColor.b;
+  return buf;
+}
+
+/** Read the acknowledged page out of a HID reply (bytes 6..8, 24-bit BE). */
+const parseHidAckPage = (reply) => readUInt24BE(reply, 6);
+
 module.exports = {
   VID,
   PID,
@@ -181,4 +278,11 @@ module.exports = {
   buildBulkPacket,
   pageCount,
   parseAckPage,
+  IMAGE_CHUNK_LEN,
+  IMAGE_HEADER_LEN,
+  BG_SLOT,
+  imagePageCount,
+  buildImagePacket,
+  buildConfigPacket,
+  parseHidAckPage,
 };

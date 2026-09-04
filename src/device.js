@@ -87,8 +87,16 @@ class LcdDevice {
     }
 
     this.usbInterface = this.usbDevice.interface(0); // MI_00
-    if (this.usbInterface.isKernelDriverActive && this.usbInterface.isKernelDriverActive()) {
-      this.usbInterface.detachKernelDriver();
+
+    // Kernel-driver detach is a libusb concept that only applies on Linux/macOS.
+    // On Windows the call itself throws LIBUSB_ERROR_NOT_SUPPORTED, so probing
+    // for the method is not enough - it has to be attempted defensively.
+    try {
+      if (this.usbInterface.isKernelDriverActive()) {
+        this.usbInterface.detachKernelDriver();
+      }
+    } catch {
+      // Not supported on this platform; WinUSB is already bound to MI_00.
     }
     try {
       this.usbInterface.claim();
@@ -118,8 +126,18 @@ class LcdDevice {
     return report;
   }
 
-  /** Await one HID input report. Resolves null on timeout. */
-  readReply(timeoutMs = 2000) {
+  /**
+   * Await one HID input report. Resolves null on timeout.
+   *
+   * Every command the device accepts is acknowledged, and those acks share the
+   * one input endpoint. Pass `expectedCmd` to ignore unrelated acks still in
+   * flight (for example a config ack arriving as an image transfer begins)
+   * rather than mistaking the first report to arrive for the one awaited.
+   *
+   * @param {number} timeoutMs
+   * @param {number} [expectedCmd] command byte to match at offset 1
+   */
+  readReply(timeoutMs = 2000, expectedCmd = null) {
     if (!this.hid) throw new Error('Device is not open.');
     return new Promise((resolve) => {
       let settled = false;
@@ -131,7 +149,10 @@ class LcdDevice {
         this.hid.removeListener('error', onError);
         resolve(value);
       };
-      const onData = (data) => finish(data);
+      const onData = (data) => {
+        if (expectedCmd !== null && data[1] !== expectedCmd) return; // not ours
+        finish(data);
+      };
       const onError = () => finish(null);
       const timer = setTimeout(() => finish(null), timeoutMs);
       this.hid.on('data', onData);
@@ -177,6 +198,56 @@ class LcdDevice {
       }
 
       const acked = P.parseAckPage(reply);
+      if (acked !== page) {
+        throw new Error(`Page ${page}: device acknowledged page ${acked} instead.`);
+      }
+      if (onProgress) onProgress(page + 1, total);
+    }
+    return total;
+  }
+
+  /**
+   * Apply display config (power, brightness, rotation, background mode).
+   * Waits for the device's ack so it cannot be mistaken for a later reply.
+   */
+  async setConfig(config) {
+    if (!this.hid) throw new Error('Device is not open.');
+    const report = P.buildConfigPacket(this.hidReportLength, config);
+    const replyPromise = this.readReply(ACK_TIMEOUT_MS, P.Cmd.LcdDetail);
+    this.hid.write(Array.from(report));
+    return replyPromise;
+  }
+
+  /**
+   * Push a still image over the HID channel.
+   *
+   * Slot 255 is the background layer and must be JPEG; other slots take PNG.
+   * The device paces the transfer: each page is acknowledged with an echo of
+   * command 40 carrying the page number, and only then may the next page go out.
+   *
+   * @param {Buffer} image  encoded image bytes
+   * @param {number} [slot] image slot (255 = background)
+   * @param {(sent:number,total:number)=>void} [onProgress]
+   */
+  async sendImage(image, slot = P.BG_SLOT, onProgress) {
+    if (!this.hid) throw new Error('Device is not open.');
+    const total = P.imagePageCount(image);
+
+    for (let page = 0; page < total; page++) {
+      const packet = P.buildImagePacket(this.hidReportLength, { image, page, slot });
+
+      // Listen before writing - the ACK can arrive before write() returns.
+      const replyPromise = this.readReply(ACK_TIMEOUT_MS, P.Cmd.LcdImage);
+      this.hid.write(Array.from(packet));
+      const reply = await replyPromise;
+
+      if (!reply) {
+        throw new Error(`Page ${page}/${total}: no acknowledgement within ${ACK_TIMEOUT_MS}ms.`);
+      }
+      if (reply[1] !== P.Cmd.LcdImage) {
+        throw new Error(`Page ${page}: expected a command-40 ack, got command ${reply[1]}.`);
+      }
+      const acked = P.parseHidAckPage(reply);
       if (acked !== page) {
         throw new Error(`Page ${page}: device acknowledged page ${acked} instead.`);
       }

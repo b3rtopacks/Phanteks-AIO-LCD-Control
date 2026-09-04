@@ -10,6 +10,7 @@
     "descriptors": "node src/descriptors.js"
   },
   "dependencies": {
+    "jpeg-js": "^0.4.4",
     "node-hid": "^3.1.2",
     "usb": "^2.14.0"
   }
