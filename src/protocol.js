@@ -35,6 +35,15 @@ const HID_HEADER_LEN = 11;
 const SCREEN_WIDTH = 720;
 const DEFAULT_SCREEN_HEIGHT = 1480;
 
+/**
+ * Layout 1 is the single full-screen region: getLcdSize returns
+ * 720 x LcdEdition for lcdIndex 0 in portrait. Layout 0 is the boot/logo
+ * screen, and the higher indices are multi-zone widget layouts that leave
+ * a full-screen background only partly visible.
+ */
+const LAYOUT_FULLSCREEN = 1;
+const LAYOUT_LOGO = 0;
+
 /** Lcd6hdCmdType, verbatim from the decompiled enum. */
 const Cmd = {
   None: 0,
@@ -309,6 +318,8 @@ module.exports = {
   HID_HEADER_LEN,
   SCREEN_WIDTH,
   DEFAULT_SCREEN_HEIGHT,
+  LAYOUT_FULLSCREEN,
+  LAYOUT_LOGO,
   Cmd,
   FORBIDDEN_COMMANDS,
   assertCommandAllowed,

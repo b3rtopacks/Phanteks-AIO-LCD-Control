@@ -89,12 +89,9 @@ async function main() {
     const cfgAck = await device.setConfig({ power: 1, brightness: 100, bgMode: 0, direction: 0 });
     console.log(cfgAck ? '  config acknowledged' : '  no config ack (continuing)');
 
-    // The panel composites against a layout. Without selecting one it keeps
-    // displaying its previous contents even though the transfer succeeds.
-    console.log('Selecting layout 0 (background only, no widgets)...');
-    await device.setLayout(0);
-
-    console.log('Sending image to background slot 255...');
+    // Order matters: the panel only re-composites when it receives a layout,
+    // so the image has to be in place BEFORE the layout is selected.
+    console.log("Sending image to background slot 255...");
     const started = Date.now();
     let lastLogged = 0;
 
@@ -105,6 +102,9 @@ async function main() {
         process.stdout.write(`\r  ${pct}%  (${sent}/${total} pages)`);
       }
     });
+
+    console.log('\nSelecting layout 1 (single full-screen region)...');
+    await device.setLayout(P.LAYOUT_FULLSCREEN);
 
     const elapsed = Date.now() - started;
     console.log(`\n\nDone in ${elapsed}ms (${(image.length / 1024 / (elapsed / 1000)).toFixed(1)} KB/s).`);
