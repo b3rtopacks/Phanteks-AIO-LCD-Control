@@ -582,6 +582,18 @@ function registerIpc() {
 
   ipcMain.handle('themes:list', () => listThemes());
 
+  ipcMain.handle('presets:save', (_event, name) => settings.savePreset(name));
+  ipcMain.handle('presets:delete', (_event, id) => settings.deletePreset(id));
+
+  // Applying a preset changes real settings, so it must run the same
+  // side-effects as any other change: reload content, re-send brightness.
+  ipcMain.handle('presets:apply', async (_event, id) => {
+    const before = JSON.parse(JSON.stringify(settings.values));
+    const after = settings.applyPreset(id);
+    await applySettings(before, after);
+    return after;
+  });
+
   // Resolve a typed place name to coordinates. Nothing is sent anywhere until
   // the user asks for this, and only the query itself goes out.
   ipcMain.handle('weather:search', async (_event, query) => {

@@ -33,6 +33,35 @@
       </section>
 
       <section class="controls">
+        <!-- Presets -->
+        <fieldset class="group">
+          <legend>Saved looks</legend>
+
+          <div class="row">
+            <span class="key">Preset</span>
+            <div class="file-row">
+              <select id="preset-select"></select>
+              <button class="btn" id="btn-preset-apply">Load</button>
+              <button class="btn danger" id="btn-preset-delete">Delete</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <span class="key">Save as</span>
+            <div class="file-row">
+              <input type="text" id="preset-name" placeholder="Name this look" maxlength="40" />
+              <button class="btn" id="btn-preset-save">Save</button>
+            </div>
+          </div>
+
+          <p class="hint">
+            Saves everything about the look — theme or media, widgets, units,
+            brightness, quality and frame rate. Startup options are left alone,
+            so loading a preset never changes whether the app starts with Windows.
+            Saving under an existing name replaces it.
+          </p>
+        </fieldset>
+
         <!-- Content -->
         <fieldset class="group">
           <legend>Content</legend>

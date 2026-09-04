@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('control', {
     units: 'C',
     overlay: { enabled: true, position: 'bottom', size: 'medium', widgets: ['clock','cpuTemp','gpuTemp','ram'] },
     maxFps: 8,
+    weather: { enabled: true, place: 'Bloomington, Indiana, United States', latitude: 39.16533, longitude: -86.52639 },
+    presets: [
+      { id: 'p1', name: 'Desk', config: {} },
+      { id: 'p2', name: 'Gaming', config: {} },
+    ],
     sensors: { cpu: true, gpu: true, memory: true, disk: true },
     brightness: 100,
     quality: 80,
@@ -18,6 +23,10 @@ contextBridge.exposeInMainWorld('control', {
     autoStart: false,
   }),
   updateSettings: async (patch) => patch,
+  savePreset: async () => ({}),
+  applyPreset: async () => ({}),
+  deletePreset: async () => ({}),
+  searchPlace: async () => [],
   listThemes: async () => ['default'],
   pickMedia: async () => null,
   onStatus(callback) {

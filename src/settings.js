@@ -90,7 +90,45 @@ const DEFAULTS = {
 
   startMinimised: false,
   autoStart: false,
+
+  /**
+   * Saved looks. Each is { id, name, config } where config holds only the keys
+   * in PRESET_KEYS - see the note there for why it is a subset.
+   */
+  presets: [],
 };
+
+/**
+ * What a preset captures.
+ *
+ * Deliberately the "look" only. Startup behaviour, window state and the preset
+ * list itself are properties of the installation rather than of a look, so
+ * applying a preset must not silently change whether the app starts with
+ * Windows. Weather is included because the place is part of what you set up,
+ * but it carries coordinates rather than a live reading.
+ */
+const PRESET_KEYS = [
+  'mode',
+  'theme',
+  'media',
+  'units',
+  'sensors',
+  'overlay',
+  'weather',
+  'brightness',
+  'quality',
+  'flipped',
+  'maxFps',
+];
+
+/** Deep copy of just the preset-relevant settings. */
+function capturePreset(values) {
+  const config = {};
+  for (const key of PRESET_KEYS) {
+    if (values[key] !== undefined) config[key] = values[key];
+  }
+  return JSON.parse(JSON.stringify(config));
+}
 
 /** Deep merge that only accepts keys present in the defaults. */
 function merge(defaults, loaded) {
@@ -146,7 +184,43 @@ class Settings {
 
   /** Shallow-merge a patch into the current values and persist. */
   update(patch) {
+    const presets = this.values.presets || [];
     this.values = merge(DEFAULTS, { ...this.values, ...patch });
+    // merge() rebuilds from DEFAULTS, where presets is an empty array; keep the
+    // saved list unless the patch is explicitly changing it.
+    if (!patch || patch.presets === undefined) this.values.presets = presets;
+    this.save();
+    return this.values;
+  }
+
+  /** Save the current look under a name, replacing one of the same name. */
+  savePreset(name) {
+    const trimmed = String(name || '').trim().slice(0, 40);
+    if (!trimmed) return this.values;
+
+    const preset = {
+      id: `p${Date.now().toString(36)}`,
+      name: trimmed,
+      config: capturePreset(this.values),
+    };
+
+    const others = (this.values.presets || []).filter(
+      (p) => p.name.toLowerCase() !== trimmed.toLowerCase()
+    );
+    this.values.presets = [...others, preset];
+    this.save();
+    return this.values;
+  }
+
+  /** Apply a saved preset over the current settings. */
+  applyPreset(id) {
+    const preset = (this.values.presets || []).find((p) => p.id === id);
+    if (!preset) return this.values;
+    return this.update(preset.config);
+  }
+
+  deletePreset(id) {
+    this.values.presets = (this.values.presets || []).filter((p) => p.id !== id);
     this.save();
     return this.values;
   }
@@ -161,4 +235,4 @@ function formatTemp(celsius, units) {
   return { value: celsius, unit: '°C' };
 }
 
-module.exports = { Settings, DEFAULTS, formatTemp };
+module.exports = { Settings, DEFAULTS, PRESET_KEYS, capturePreset, formatTemp };

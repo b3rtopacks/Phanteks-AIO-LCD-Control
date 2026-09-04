@@ -15,6 +15,11 @@ contextBridge.exposeInMainWorld('control', {
   /** Available theme folder names. */
   listThemes: () => ipcRenderer.invoke('themes:list'),
 
+  /** Saved looks. */
+  savePreset: (name) => ipcRenderer.invoke('presets:save', name),
+  applyPreset: (id) => ipcRenderer.invoke('presets:apply', id),
+  deletePreset: (id) => ipcRenderer.invoke('presets:delete', id),
+
   /** Resolve a typed place name to coordinates (Open-Meteo geocoding). */
   searchPlace: (query) => ipcRenderer.invoke('weather:search', query),
 

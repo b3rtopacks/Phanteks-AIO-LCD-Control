@@ -4,8 +4,9 @@
  *
  * Every input writes straight through to persisted settings; the main process
  * applies the change to the panel and echoes new settings back to the theme.
- * There is deliberately no Save button - nothing here is destructive, and a
- * setting you can see taking effect on the panel needs no confirmation step.
+ * Individual settings need no Save button - nothing here is destructive, and a
+ * change you can see on the panel needs no confirmation step. The only Save is
+ * for PRESETS, which name and store a whole look for later.
  */
 
 const el = (id) => document.getElementById(id);
@@ -39,6 +40,7 @@ function render() {
   el('sensor-disk').checked = settings.sensors.disk !== false;
   renderWidgetPicker();
   renderWeather();
+  renderPresets();
 
   el('brightness').value = settings.brightness;
   el('brightness-out').value = settings.brightness;
@@ -97,6 +99,35 @@ function renderWidgetPicker() {
       return label;
     })
   );
+}
+
+/** Fill the preset list, keeping the current selection where possible. */
+function renderPresets() {
+  const select = el('preset-select');
+  const presets = settings.presets || [];
+  const previous = select.value;
+
+  select.replaceChildren(
+    ...(presets.length
+      ? presets.map((p) => {
+          const option = document.createElement('option');
+          option.value = p.id;
+          option.textContent = p.name;
+          return option;
+        })
+      : [
+          Object.assign(document.createElement('option'), {
+            value: '',
+            textContent: 'No saved looks yet',
+          }),
+        ])
+  );
+
+  if (presets.some((p) => p.id === previous)) select.value = previous;
+
+  const none = presets.length === 0;
+  el('btn-preset-apply').disabled = none;
+  el('btn-preset-delete').disabled = none;
 }
 
 /** Reflect weather settings, including the place already resolved. */
@@ -197,6 +228,36 @@ function wire() {
   el('media-loop').addEventListener('change', (e) =>
     patch({ media: { ...settings.media, loop: e.target.checked } })
   );
+  el('btn-preset-save').addEventListener('click', async () => {
+    const name = el('preset-name').value.trim();
+    if (!name) return;
+    settings = await window.control.savePreset(name);
+    el('preset-name').value = '';
+    render();
+    // Select what was just saved, so Load obviously refers to it.
+    const saved = (settings.presets || []).find((p) => p.name === name);
+    if (saved) el('preset-select').value = saved.id;
+  });
+
+  el('btn-preset-apply').addEventListener('click', async () => {
+    const id = el('preset-select').value;
+    if (!id) return;
+    settings = await window.control.applyPreset(id);
+    render();
+    el('preset-select').value = id;
+  });
+
+  el('btn-preset-delete').addEventListener('click', async () => {
+    const id = el('preset-select').value;
+    if (!id) return;
+    settings = await window.control.deletePreset(id);
+    render();
+  });
+
+  el('preset-name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') el('btn-preset-save').click();
+  });
+
   el('weather-enabled').addEventListener('change', (e) =>
     patch({ weather: { ...settings.weather, enabled: e.target.checked } })
   );
