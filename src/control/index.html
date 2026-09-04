@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>AIO LCD</title>
+    <link rel="stylesheet" href="control.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot" id="status-dot"></span>
+        <h1>AIO LCD</h1>
+      </div>
+      <div class="status" id="status-text">Connecting…</div>
+    </header>
+
+    <main class="layout">
+      <section class="preview-pane">
+        <div class="preview-frame">
+          <!--
+            Frames arrive in the panel's portrait framebuffer orientation, so
+            the canvas rotates them back to landscape for display here.
+          -->
+          <canvas id="preview" width="1480" height="720"></canvas>
+          <div class="preview-empty" id="preview-empty">Waiting for frames…</div>
+        </div>
+        <div class="preview-meta" id="preview-meta">&nbsp;</div>
+
+        <dl class="info">
+          <div><dt>Panel</dt><dd id="info-device">—</dd></div>
+          <div><dt>Resolution</dt><dd id="info-res">—</dd></div>
+          <div><dt>Frame rate</dt><dd id="info-fps">—</dd></div>
+          <div><dt>Frame size</dt><dd id="info-frame">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="controls">
+        <!-- Content -->
+        <fieldset class="group">
+          <legend>Content</legend>
+
+          <div class="segmented" role="tablist">
+            <button class="seg" id="mode-theme" data-mode="theme">Theme</button>
+            <button class="seg" id="mode-media" data-mode="media">Image / Video</button>
+          </div>
+
+          <div class="panel" id="panel-theme">
+            <label class="row">
+              <span class="key">Theme</span>
+              <select id="theme-select"></select>
+            </label>
+          </div>
+
+          <div class="panel" id="panel-media" hidden>
+            <div class="row">
+              <span class="key">File</span>
+              <div class="file-row">
+                <input type="text" id="media-path" readonly placeholder="No file chosen" />
+                <button class="btn" id="btn-pick">Choose…</button>
+              </div>
+            </div>
+            <label class="row">
+              <span class="key">Fit</span>
+              <select id="media-fit">
+                <option value="cover">Fill screen (crop)</option>
+                <option value="contain">Fit inside (letterbox)</option>
+              </select>
+            </label>
+            <label class="row check">
+              <input type="checkbox" id="media-loop" />
+              <span>Loop video</span>
+            </label>
+            <p class="hint">
+              Animated GIFs and video play automatically. Smaller files and lower
+              bitrates stay smoother — the panel streams around 20 frames a second.
+            </p>
+          </div>
+        </fieldset>
+
+        <!-- Readouts -->
+        <fieldset class="group">
+          <legend>Readouts</legend>
+
+          <div class="row">
+            <span class="key">Temperature</span>
+            <div class="segmented small">
+              <button class="seg" id="unit-c" data-unit="C">°C</button>
+              <button class="seg" id="unit-f" data-unit="F">°F</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <span class="key">Show</span>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="sensor-cpu" /><span>CPU</span></label>
+              <label class="check"><input type="checkbox" id="sensor-gpu" /><span>GPU</span></label>
+              <label class="check"><input type="checkbox" id="sensor-mem" /><span>Memory</span></label>
+            </div>
+          </div>
+          <p class="hint" id="cpu-temp-note">
+            CPU temperature has no source on Windows without a kernel-level helper,
+            so it shows as unavailable. GPU temperature works.
+          </p>
+        </fieldset>
+
+        <!-- Display -->
+        <fieldset class="group">
+          <legend>Display</legend>
+
+          <label class="row">
+            <span class="key">Brightness</span>
+            <span class="slider">
+              <input type="range" id="brightness" min="5" max="255" step="5" />
+              <output id="brightness-out">100</output>
+            </span>
+          </label>
+
+          <label class="row">
+            <span class="key">Quality</span>
+            <span class="slider">
+              <input type="range" id="quality" min="40" max="95" step="5" />
+              <output id="quality-out">80</output>
+            </span>
+          </label>
+          <label class="row check">
+            <input type="checkbox" id="flip" />
+            <span>Rotate 180°</span>
+          </label>
+          <p class="hint">
+            Lower quality means smaller frames and a smoother picture. Use rotate
+            if the cooler is mounted the other way up.
+          </p>
+        </fieldset>
+
+        <!-- Startup -->
+        <fieldset class="group">
+          <legend>Startup</legend>
+          <label class="row check">
+            <input type="checkbox" id="auto-start" />
+            <span>Start with Windows</span>
+          </label>
+          <label class="row check">
+            <input type="checkbox" id="start-min" />
+            <span>Start minimised to tray</span>
+          </label>
+          <p class="hint">
+            Only one program can drive the panel at a time. If Phanteks NexLinq
+            launches at boot it will hold the screen and this app cannot open it —
+            disable NexLinq's auto-start.
+          </p>
+        </fieldset>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <button class="btn ghost" id="btn-tray">Minimise to tray</button>
+      <button class="btn danger" id="btn-quit">Quit</button>
+    </footer>
+
+    <script src="control.js"></script>
+  </body>
+</html>

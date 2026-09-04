@@ -1,0 +1,37 @@
+'use strict';
+/**
+ * Preload bridge for the CONTROL WINDOW (the app's own UI).
+ *
+ * Wider than the theme bridge because this window drives the app, but still an
+ * explicit allowlist rather than raw Node access.
+ */
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('control', {
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
+
+  /** Available theme folder names. */
+  listThemes: () => ipcRenderer.invoke('themes:list'),
+
+  /** Native file picker for images, GIFs and video. Returns a path or null. */
+  pickMedia: () => ipcRenderer.invoke('media:pick'),
+
+  /** Live status: fps, frame size, device identity, errors. */
+  onStatus(callback) {
+    const handler = (_event, status) => callback(status);
+    ipcRenderer.on('status', handler);
+    return () => ipcRenderer.removeListener('status', handler);
+  },
+
+  /** Live preview frames, as data URLs, throttled by the main process. */
+  onPreview(callback) {
+    const handler = (_event, dataUrl) => callback(dataUrl);
+    ipcRenderer.on('preview', handler);
+    return () => ipcRenderer.removeListener('preview', handler);
+  },
+
+  minimiseToTray: () => ipcRenderer.invoke('window:hide'),
+  quit: () => ipcRenderer.invoke('app:quit'),
+});

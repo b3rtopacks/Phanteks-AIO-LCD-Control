@@ -14,6 +14,39 @@ const STALE_AFTER_MS = 5000;
 
 const el = (id) => document.getElementById(id);
 let lastReadingAt = 0;
+let lastReading = null;
+
+/** Settings arrive from the main process and can change at any time. */
+let settings = { units: 'C', sensors: { cpu: true, gpu: true, memory: true } };
+
+/** Celsius in, configured unit out. Thresholds stay in Celsius throughout. */
+function toDisplayTemp(celsius) {
+  if (celsius == null || !Number.isFinite(celsius)) return null;
+  return settings.units === 'F' ? celsius * 9 / 5 + 32 : celsius;
+}
+
+const unitSuffix = () => (settings.units === 'F' ? '°F' : '°C');
+
+/**
+ * Show or hide cards per the chosen profile, and stretch the survivors to fill
+ * the width - one card alone should not sit in a third of the panel.
+ */
+function applyProfile() {
+  const shown = [];
+  const map = { 'card-cpu': 'cpu', 'card-gpu': 'gpu', 'card-mem': 'memory' };
+  for (const [id, key] of Object.entries(map)) {
+    const on = settings.sensors[key] !== false;
+    el(id).hidden = !on;
+    if (on) shown.push(id);
+  }
+  // Guard against every card being switched off.
+  if (shown.length === 0) {
+    el('card-cpu').hidden = false;
+    shown.push('card-cpu');
+  }
+  document.querySelector('.cards').style.gridTemplateColumns =
+    `repeat(${shown.length}, 1fr)`;
+}
 
 /** Drive a ring from 0-100. */
 function setRing(ring, pct) {
@@ -48,6 +81,7 @@ function renderClock(date) {
 }
 
 function render(reading) {
+  lastReading = reading;
   lastReadingAt = Date.now();
   renderClock(new Date(reading.time));
 
@@ -59,14 +93,18 @@ function render(reading) {
     .replace(/\(R\)|\(TM\)|CPU|Processor/gi, '')
     .replace(/\d+-Core/i, '')
     .trim();
-  el('cpu-temp').textContent = cpu.tempC == null ? 'temp n/a' : `${round(cpu.tempC)}°C`;
+  el('cpu-temp').textContent =
+    cpu.tempC == null ? 'temp n/a' : `${round(toDisplayTemp(cpu.tempC))}${unitSuffix()}`;
   setRing(el('ring-cpu'), cpu.usagePct);
   setSeverity(el('card-cpu'), cpu.usagePct, 75, 92);
 
   // GPU - the ring tracks temperature, which is the number worth watching.
+  // The ring and the severity thresholds stay in Celsius; only the printed
+  // number is converted, so switching to Fahrenheit cannot shift the colours.
   const gpu = reading.gpu;
   if (gpu) {
-    el('gpu-temp').textContent = round(gpu.tempC) ?? '--';
+    el('gpu-temp').textContent = round(toDisplayTemp(gpu.tempC)) ?? '--';
+    el('gpu-unit').textContent = settings.units === 'F' ? '°F' : '°C';
     el('gpu-usage').textContent = round(gpu.usagePct) ?? '--';
     el('gpu-power').textContent = round(gpu.powerW) ?? '--';
     setRing(el('ring-gpu'), gpu.tempC);
@@ -86,6 +124,22 @@ function render(reading) {
 }
 
 window.aio.onSensors(render);
+
+window.aio.onSettings((next) => {
+  settings = next;
+  applyProfile();
+  // Re-render immediately so a unit change is visible without waiting a tick.
+  if (lastReading) render(lastReading);
+});
+
+window.aio
+  .getSettings()
+  .then((next) => {
+    settings = next;
+    applyProfile();
+    if (lastReading) render(lastReading);
+  })
+  .catch(() => applyProfile());
 
 // Keep the clock moving between sensor ticks, and dim everything if the feed
 // dies so a frozen panel is visibly frozen rather than quietly wrong.

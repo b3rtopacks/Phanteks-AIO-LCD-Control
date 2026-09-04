@@ -1,0 +1,174 @@
+'use strict';
+/*
+ * Control window logic.
+ *
+ * Every input writes straight through to persisted settings; the main process
+ * applies the change to the panel and echoes new settings back to the theme.
+ * There is deliberately no Save button - nothing here is destructive, and a
+ * setting you can see taking effect on the panel needs no confirmation step.
+ */
+
+const el = (id) => document.getElementById(id);
+let settings = null;
+
+/* ---------- rendering ---------- */
+
+function applyModeUI(mode) {
+  el('mode-theme').classList.toggle('active', mode === 'theme');
+  el('mode-media').classList.toggle('active', mode === 'media');
+  el('panel-theme').hidden = mode !== 'theme';
+  el('panel-media').hidden = mode !== 'media';
+}
+
+function applyUnitUI(units) {
+  el('unit-c').classList.toggle('active', units !== 'F');
+  el('unit-f').classList.toggle('active', units === 'F');
+}
+
+function render() {
+  applyModeUI(settings.mode);
+  applyUnitUI(settings.units);
+
+  el('media-path').value = settings.media.path || '';
+  el('media-fit').value = settings.media.fit || 'cover';
+  el('media-loop').checked = settings.media.loop !== false;
+
+  el('sensor-cpu').checked = !!settings.sensors.cpu;
+  el('sensor-gpu').checked = !!settings.sensors.gpu;
+  el('sensor-mem').checked = !!settings.sensors.memory;
+
+  el('brightness').value = settings.brightness;
+  el('brightness-out').value = settings.brightness;
+  el('quality').value = settings.quality;
+  el('quality-out').value = settings.quality;
+
+  el('flip').checked = !!settings.flipped;
+  el('auto-start').checked = !!settings.autoStart;
+  el('start-min').checked = !!settings.startMinimised;
+
+  // The CPU-temperature caveat is only worth showing if CPU is on display.
+  el('cpu-temp-note').hidden = !settings.sensors.cpu;
+}
+
+/* ---------- persistence ---------- */
+
+async function patch(update) {
+  settings = await window.control.updateSettings(update);
+  render();
+}
+
+/* ---------- wiring ---------- */
+
+function wire() {
+  for (const id of ['mode-theme', 'mode-media']) {
+    el(id).addEventListener('click', () => patch({ mode: el(id).dataset.mode }));
+  }
+
+  for (const id of ['unit-c', 'unit-f']) {
+    el(id).addEventListener('click', () => patch({ units: el(id).dataset.unit }));
+  }
+
+  el('theme-select').addEventListener('change', (e) => patch({ theme: e.target.value }));
+
+  el('btn-pick').addEventListener('click', async () => {
+    const chosen = await window.control.pickMedia();
+    if (!chosen) return;
+    // Choosing a file implies wanting to see it.
+    await patch({ mode: 'media', media: { ...settings.media, path: chosen } });
+  });
+
+  el('media-fit').addEventListener('change', (e) =>
+    patch({ media: { ...settings.media, fit: e.target.value } })
+  );
+  el('media-loop').addEventListener('change', (e) =>
+    patch({ media: { ...settings.media, loop: e.target.checked } })
+  );
+
+  const sensorIds = { 'sensor-cpu': 'cpu', 'sensor-gpu': 'gpu', 'sensor-mem': 'memory' };
+  for (const [id, key] of Object.entries(sensorIds)) {
+    el(id).addEventListener('change', (e) =>
+      patch({ sensors: { ...settings.sensors, [key]: e.target.checked } })
+    );
+  }
+
+  // Sliders update their label live but only persist on release, so dragging
+  // does not spray dozens of writes at the panel.
+  const slider = (id, outId, key) => {
+    el(id).addEventListener('input', (e) => {
+      el(outId).value = e.target.value;
+    });
+    el(id).addEventListener('change', (e) => patch({ [key]: Number(e.target.value) }));
+  };
+  slider('brightness', 'brightness-out', 'brightness');
+  slider('quality', 'quality-out', 'quality');
+
+  el('flip').addEventListener('change', (e) => patch({ flipped: e.target.checked }));
+  el('auto-start').addEventListener('change', (e) => patch({ autoStart: e.target.checked }));
+  el('start-min').addEventListener('change', (e) =>
+    patch({ startMinimised: e.target.checked })
+  );
+
+  el('btn-tray').addEventListener('click', () => window.control.minimiseToTray());
+  el('btn-quit').addEventListener('click', () => window.control.quit());
+}
+
+/* ---------- live status and preview ---------- */
+
+window.control.onStatus((status) => {
+  const dot = el('status-dot');
+  dot.classList.toggle('ok', status.connected && !status.error);
+  dot.classList.toggle('err', !!status.error);
+
+  if (status.error) {
+    el('status-text').textContent = status.error;
+  } else if (status.connected) {
+    el('status-text').textContent = `${status.device || 'Panel'} · ${status.fps} fps`;
+  } else {
+    el('status-text').textContent = 'Panel not connected';
+  }
+
+  el('preview-meta').textContent = status.connected
+    ? `${status.width}×${status.height} · ${status.frameKB} KB/frame · ${status.frameMs} ms`
+    : '';
+
+  el('info-device').textContent = status.connected ? status.device : 'Not connected';
+  el('info-res').textContent = `${status.width} × ${status.height}`;
+  el('info-fps').textContent = status.connected ? `${status.fps} fps` : '—';
+  el('info-frame').textContent = status.connected
+    ? `${status.frameKB} KB · ${status.frameMs} ms`
+    : '—';
+});
+
+// Frames arrive at the panel's native 1480x720, so they draw straight in.
+const previewImage = new Image();
+previewImage.onload = () => {
+  const canvas = el('preview');
+  canvas.getContext('2d').drawImage(previewImage, 0, 0, canvas.width, canvas.height);
+  canvas.classList.add('live');
+  el('preview-empty').classList.add('hidden');
+};
+
+window.control.onPreview((dataUrl) => {
+  previewImage.src = dataUrl;
+});
+
+/* ---------- init ---------- */
+
+(async () => {
+  settings = await window.control.getSettings();
+
+  const themes = await window.control.listThemes();
+  const select = el('theme-select');
+  select.replaceChildren(
+    ...themes.map((name) => {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+      return option;
+    })
+  );
+  select.value = settings.theme;
+
+  render();
+  wire();
+})();

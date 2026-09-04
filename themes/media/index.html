@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Media</title>
+    <style>
+      /*
+       * Media theme - shows a still, an animated GIF, or a video full-bleed.
+       *
+       * Animation needs no special handling: the offscreen window repaints as
+       * the GIF or video advances, and each paint is streamed to the panel.
+       */
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1480px; height: 720px; overflow: hidden; background: #000; }
+
+      #media {
+        width: 1480px;
+        height: 720px;
+        display: block;
+        object-fit: cover;
+      }
+      #media.contain { object-fit: contain; }
+
+      .empty {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 18px;
+        width: 100%;
+        height: 100%;
+        color: #7d8798;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        text-align: center;
+      }
+      .empty h1 { font-size: 46px; font-weight: 500; color: #eef3fb; }
+      .empty p { font-size: 26px; }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="empty">
+        <h1>No media selected</h1>
+        <p>Choose an image, GIF or video in the app window.</p>
+      </div>
+    </div>
+    <script src="media.js"></script>
+  </body>
+</html>

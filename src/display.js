@@ -2,20 +2,22 @@
 /**
  * The display layer: everything above this works in natural screen coordinates.
  *
- * Established empirically on the hardware:
+ * Established on the hardware:
  *
- *   - The panel's framebuffer is 720x1480 (portrait), but the unit is mounted
- *     horizontally, so what you actually SEE is 1480x720 landscape.
- *   - With direction=3 the panel rotates the framebuffer 90 degrees CLOCKWISE
- *     on its way to the glass. An arrow drawn "up" appeared pointing right;
- *     drawn "left" it appeared up.
- *   - So content authored in visible 1480x720 space is rotated 90 CCW into the
- *     720x1480 buffer, and the panel's own rotation cancels it back out.
+ *   - The unit is mounted horizontally, so the visible surface is 1480x720.
+ *   - `direction` selects BOTH the region shape and a rotation: even values use
+ *     the landscape region (LcdEdition x 720), odd values the portrait one
+ *     (720 x LcdEdition), and each step is 90 degrees.
+ *   - Sending a LANDSCAPE frame with an even direction therefore needs no
+ *     rotation on our side at all. 0 and 2 differ by 180 degrees, which covers
+ *     either way the cooler ends up mounted.
  *   - The panel only re-composites when it receives a layout, so the image must
  *     be sent BEFORE selecting the layout.
  *
- * Callers just draw in 1480x720 and call show(). Nothing above this file needs
- * to know the panel is sideways.
+ * An earlier version rendered portrait and rotated 90 degrees to compensate.
+ * That forced a 720x1480 offscreen window, which Windows clamps to the desktop
+ * work area - frames came back 722x1105 and arrived letterboxed. Rendering
+ * landscape keeps the surface on-screen and removes the rotation entirely.
  */
 
 const jpeg = require('jpeg-js');
@@ -26,38 +28,15 @@ const P = require('./protocol');
 const WIDTH = P.DEFAULT_SCREEN_HEIGHT; // 1480
 const HEIGHT = P.SCREEN_WIDTH; // 720
 
-/** The rotation setting this mounting requires. */
-const DIRECTION = 3;
+/** Landscape directions. 2 is 0 rotated 180 degrees. */
+const DIRECTION_NORMAL = 0;
+const DIRECTION_FLIPPED = 2;
 
 const DEFAULT_QUALITY = 85;
 
-/**
- * Rotate an RGBA buffer 90 degrees counter-clockwise.
- * A WxH source becomes HxW. Source (sx,sy) maps to (sy, W-1-sx).
- */
-function rotate90ccw(data, width, height) {
-  const out = Buffer.alloc(data.length);
-  const outWidth = height;
-
-  for (let sy = 0; sy < height; sy++) {
-    for (let sx = 0; sx < width; sx++) {
-      const dx = sy;
-      const dy = width - 1 - sx;
-      const src = (sy * width + sx) * 4;
-      const dst = (dy * outWidth + dx) * 4;
-      out[dst] = data[src];
-      out[dst + 1] = data[src + 1];
-      out[dst + 2] = data[src + 2];
-      out[dst + 3] = data[src + 3];
-    }
-  }
-  return { data: out, width: height, height: width };
-}
-
-/** Turn a visible-space RGBA frame into the JPEG the panel expects. */
+/** Encode a visible-space RGBA frame. No rotation - the panel takes landscape. */
 function encodeFrame(rgba, quality = DEFAULT_QUALITY) {
-  const rotated = rotate90ccw(rgba, WIDTH, HEIGHT);
-  return jpeg.encode(rotated, quality).data;
+  return jpeg.encode({ data: rgba, width: WIDTH, height: HEIGHT }, quality).data;
 }
 
 class LcdDisplay {
@@ -65,6 +44,7 @@ class LcdDisplay {
     this.device = new LcdDevice(options);
     this.quality = options.quality || DEFAULT_QUALITY;
     this.brightness = options.brightness ?? 100;
+    this.flipped = options.flipped ?? false;
     this.layoutSettleMs = options.layoutSettleMs ?? 0;
     this._configured = false;
   }
@@ -77,19 +57,24 @@ class LcdDisplay {
     return HEIGHT;
   }
 
+  get direction() {
+    return this.flipped ? DIRECTION_FLIPPED : DIRECTION_NORMAL;
+  }
+
   open() {
     this.device.open();
     return this;
   }
 
-  /** Push display config once per session (or when brightness changes). */
-  async configure({ brightness = this.brightness, power = 1 } = {}) {
+  /** Push display config. Call again when brightness or orientation changes. */
+  async configure({ brightness = this.brightness, power = 1, flipped = this.flipped } = {}) {
     this.brightness = brightness;
+    this.flipped = flipped;
     await this.device.setConfig({
       power,
       brightness,
       bgMode: 0,
-      direction: DIRECTION,
+      direction: this.direction,
     });
     this._configured = true;
   }
@@ -105,13 +90,21 @@ class LcdDisplay {
         `Frame is ${rgba.length} bytes; expected ${expected} for ${WIDTH}x${HEIGHT} RGBA.`
       );
     }
-    if (!this._configured) await this.configure();
+    return this.showEncoded(encodeFrame(rgba, this.quality), onProgress);
+  }
 
-    const image = encodeFrame(rgba, this.quality);
+  /**
+   * Display a frame that is already a JPEG at the panel's resolution.
+   *
+   * The streaming path uses this: Electron's native encoder is far quicker than
+   * encoding in JavaScript, and skipping the intermediate pixel buffer took the
+   * per-frame cost from roughly 300ms to under 50ms.
+   */
+  async showEncoded(image, onProgress) {
+    if (!this._configured) await this.configure();
     await this.device.sendImage(image, P.BG_SLOT, onProgress);
     // The layout command is what actually triggers the redraw. NexLinq settles
-    // 200ms after it at startup, but that is dead time between streamed frames,
-    // so continuous rendering drives it down via layoutSettleMs.
+    // 200ms after it at startup, but that is dead time between streamed frames.
     await this.device.setLayout(P.LAYOUT_FULLSCREEN, this.layoutSettleMs);
     return image.length;
   }
@@ -121,4 +114,11 @@ class LcdDisplay {
   }
 }
 
-module.exports = { LcdDisplay, rotate90ccw, encodeFrame, WIDTH, HEIGHT, DIRECTION };
+module.exports = {
+  LcdDisplay,
+  encodeFrame,
+  WIDTH,
+  HEIGHT,
+  DIRECTION_NORMAL,
+  DIRECTION_FLIPPED,
+};

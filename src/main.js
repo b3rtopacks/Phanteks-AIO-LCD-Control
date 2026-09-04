@@ -2,46 +2,67 @@
 /**
  * Electron main process.
  *
- * A theme is an ordinary web page. It is rendered into a hidden offscreen
- * BrowserWindow at the panel's visible resolution (1480x720), and each painted
- * frame is pushed to the cooler's LCD. That is the whole idea: designing a new
- * look means writing HTML and CSS, not learning a widget format.
+ * Two windows:
+ *   - an OFFSCREEN window rendering whatever the panel shows. Every painted
+ *     frame is encoded and streamed to the LCD.
+ *   - a visible CONTROL window: the app's own interface.
  *
- * Frame pacing is driven by the panel, not by a timer. A frame takes roughly
- * 100-300ms to transfer, so paints that arrive while one is in flight are
- * dropped rather than queued - the panel always shows the newest frame instead
- * of falling behind a backlog.
+ * Content is either an HTML theme or a media file (image, GIF or video).
+ * Animation needs no special handling - Chromium repaints as a GIF or video
+ * advances, and each paint is a frame.
+ *
+ * Frame pacing is driven by the panel, not a timer. A transfer takes tens of
+ * milliseconds, so paints arriving mid-send are dropped rather than queued: the
+ * panel always shows the newest frame instead of trailing a backlog.
  */
 
 const path = require('path');
-const { app, BrowserWindow, ipcMain } = require('electron');
+const fs = require('fs');
+const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage } = require('electron');
 const { LcdDisplay, WIDTH, HEIGHT } = require('./display');
 const { Sensors } = require('./sensors');
+const { Settings } = require('./settings');
 
-const THEME = process.env.AIO_LCD_THEME || 'default';
+const THEMES_DIR = path.join(__dirname, '..', 'themes');
+const ICON_PATH = path.join(__dirname, '..', 'assets', 'icon.png');
+
 const SENSOR_INTERVAL_MS = 1000;
-
-/** Offscreen paint rate. The panel cannot keep up with much more than this. */
-const FRAME_RATE = 5;
-
-let display = null;
-let window = null;
-let sensors = null;
-let sensorTimer = null;
-
-/** True while a frame is being transferred, so paints can be dropped. */
-let sending = false;
-let droppedFrames = 0;
-let sentFrames = 0;
+const STATUS_INTERVAL_MS = 1000;
+/** Preview frames are for a human watching a window; a few a second is plenty. */
+const PREVIEW_INTERVAL_MS = 250;
 
 /**
- * A failing frame fails at the frame rate, so logging every one floods stdout.
- * Identical consecutive messages are collapsed into a single line with a count.
+ * The offscreen surface matches the visible panel exactly (1480x720), so frames
+ * need no rotation and the window stays small enough that Windows will not
+ * clamp it to the desktop work area.
  */
+const FRAME_RATE = 30;
+
+let display = null;
+let offscreen = null;
+let control = null;
+let tray = null;
+let sensors = null;
+let settings = null;
+let sensorTimer = null;
+let statusTimer = null;
+let quitting = false;
+
+let sending = false;
+let framesThisWindow = 0;
+let droppedThisWindow = 0;
+let lastFrameMs = 0;
+let lastFrameBytes = 0;
+let lastPreviewAt = 0;
+let deviceError = null;
+let currentFps = 0;
+
+/** Identical consecutive errors collapse - a failing frame fails at frame rate. */
 let lastError = null;
 let repeatedErrors = 0;
 
 function logFrameError(message) {
+  deviceError = message;
   if (message === lastError) {
     repeatedErrors++;
     if (repeatedErrors % 50 !== 0) return;
@@ -53,44 +74,79 @@ function logFrameError(message) {
   console.error(`Frame send failed: ${message}`);
 }
 
-// If stdout is a pipe that closes (piped to `head`, terminal detached), writes
-// raise EPIPE. Unhandled in the main process that surfaces as a modal error
-// dialog, so swallow it - losing log output must not take the app down.
+// A closed stdout pipe raises EPIPE; unhandled in the main process that becomes
+// a modal error dialog. Losing log output must never take the app down.
 process.stdout.on('error', () => {});
 process.stderr.on('error', () => {});
 
 /**
- * Electron's offscreen bitmaps are BGRA; the JPEG encoder wants RGBA.
- * Swaps the red and blue channels in place.
+ * Pinned to the panel's exact surface so a theme cannot introduce scrollbars or
+ * a stray margin that would show as a border on the panel.
  */
-function bgraToRgba(buffer) {
-  for (let i = 0; i < buffer.length; i += 4) {
-    const b = buffer[i];
-    buffer[i] = buffer[i + 2];
-    buffer[i + 2] = b;
+const PANEL_CSS = `
+  html, body {
+    width: ${WIDTH}px !important;
+    height: ${HEIGHT}px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
   }
-  return buffer;
+  html { background: #000 !important; }
+`;
+
+/* ------------------------------------------------------------------ frames */
+
+/** Warn once rather than every frame when the surface size needs correcting. */
+let warnedAboutSize = false;
+
+/**
+ * Force a captured frame to exactly WIDTH x HEIGHT.
+ *
+ * Oversized surfaces are cropped from the top-left, which is lossless and keeps
+ * pixels aligned - the page content is already pinned to the panel's size, so
+ * the surplus is window padding at the far edges. An undersized surface (the OS
+ * clamped the window) is scaled up instead, which is imperfect but far better
+ * than a letterboxed frame with black bars.
+ */
+function normalise(image) {
+  const size = image.getSize();
+  if (size.width === WIDTH && size.height === HEIGHT) return image;
+
+  if (!warnedAboutSize) {
+    warnedAboutSize = true;
+    console.log(
+      `Offscreen surface is ${size.width}x${size.height}; normalising to ${WIDTH}x${HEIGHT}.`
+    );
+  }
+
+  if (size.width >= WIDTH && size.height >= HEIGHT) {
+    return image.crop({ x: 0, y: 0, width: WIDTH, height: HEIGHT });
+  }
+  return image.resize({ width: WIDTH, height: HEIGHT, quality: 'good' });
 }
 
 async function onPaint(_event, _dirty, image) {
   if (sending || !display) {
-    droppedFrames++;
+    droppedThisWindow++;
     return;
   }
   sending = true;
+  const started = Date.now();
   try {
-    // Offscreen bitmaps can come back a pixel or two larger than requested
-    // depending on how the window was sized, so trim rather than trust it.
-    const size = image.getSize();
-    const source =
-      size.width === WIDTH && size.height === HEIGHT
-        ? image
-        : image.crop({ x: 0, y: 0, width: WIDTH, height: HEIGHT });
+    // The frame must be exactly the panel's resolution or it arrives
+    // letterboxed. Window sizing is not reliable enough to trust: even with
+    // useContentSize the surface comes back a couple of pixels over, and a
+    // window taller than the desktop gets clamped outright. So normalise here.
+    const jpeg = normalise(image).toJPEG(settings.values.quality);
+    await display.showEncoded(jpeg);
 
-    const rgba = bgraToRgba(Buffer.from(source.toBitmap()));
-    await display.show(rgba);
-    sentFrames++;
+    framesThisWindow++;
+    lastFrameMs = Date.now() - started;
+    lastFrameBytes = jpeg.length;
+    deviceError = null;
     lastError = null;
+
+    sendPreview(jpeg);
   } catch (err) {
     logFrameError(err.message);
   } finally {
@@ -98,12 +154,58 @@ async function onPaint(_event, _dirty, image) {
   }
 }
 
-function createWindow() {
-  window = new BrowserWindow({
+/** Throttled copy of the live frame for the control window's preview. */
+function sendPreview(jpeg) {
+  const now = Date.now();
+  if (now - lastPreviewAt < PREVIEW_INTERVAL_MS) return;
+  if (!control || control.isDestroyed() || !control.isVisible()) return;
+  lastPreviewAt = now;
+  control.webContents.send('preview', `data:image/jpeg;base64,${jpeg.toString('base64')}`);
+}
+
+/* ------------------------------------------------------------------ content */
+
+/** Absolute path of the page the offscreen window should show. */
+function contentPage() {
+  const { mode, theme } = settings.values;
+  const name = mode === 'media' ? 'media' : theme || 'default';
+  const candidate = path.join(THEMES_DIR, name, 'index.html');
+  if (fs.existsSync(candidate)) return candidate;
+  return path.join(THEMES_DIR, 'default', 'index.html');
+}
+
+function loadContent() {
+  if (!offscreen || offscreen.isDestroyed()) return;
+  offscreen.loadFile(contentPage());
+}
+
+function listThemes() {
+  try {
+    return fs
+      .readdirSync(THEMES_DIR, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name !== 'media')
+      .filter((e) => fs.existsSync(path.join(THEMES_DIR, e.name, 'index.html')))
+      .map((e) => e.name);
+  } catch {
+    return ['default'];
+  }
+}
+
+/** Push current settings to the theme so it can restyle without a reload. */
+function pushSettings() {
+  if (offscreen && !offscreen.isDestroyed()) {
+    offscreen.webContents.send('settings', settings.values);
+  }
+}
+
+/* ------------------------------------------------------------------ windows */
+
+function createOffscreen() {
+  offscreen = new BrowserWindow({
     width: WIDTH,
     height: HEIGHT,
-    // Size the CONTENT, not the window - otherwise the offscreen bitmap comes
-    // back a couple of pixels larger than the panel.
+    // Size the CONTENT, not the window - otherwise the bitmap comes back
+    // a couple of pixels larger than the panel.
     useContentSize: true,
     show: false,
     frame: false,
@@ -116,19 +218,108 @@ function createWindow() {
     },
   });
 
-  window.webContents.setFrameRate(FRAME_RATE);
-  window.webContents.on('paint', onPaint);
-  window.loadFile(path.join(__dirname, '..', 'themes', THEME, 'index.html'));
-  return window;
+  offscreen.webContents.setFrameRate(FRAME_RATE);
+  offscreen.webContents.on('paint', onPaint);
+  // Re-applied on every navigation so switching themes keeps the rotation.
+  offscreen.webContents.on('dom-ready', () => {
+    offscreen.webContents.insertCSS(PANEL_CSS);
+    pushSettings();
+  });
+
+  loadContent();
 }
+
+function createControlWindow() {
+  control = new BrowserWindow({
+    width: 1080,
+    height: 720,
+    minWidth: 900,
+    minHeight: 620,
+    show: !settings.values.startMinimised,
+    backgroundColor: '#0b0e14',
+    autoHideMenuBar: true,
+    icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, 'control', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  control.loadFile(path.join(__dirname, 'control', 'index.html'));
+
+  // Closing the window leaves the panel running; quitting is explicit.
+  control.on('close', (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    control.hide();
+  });
+}
+
+function createTray() {
+  if (!fs.existsSync(ICON_PATH)) return;
+  const icon = nativeImage.createFromPath(ICON_PATH).resize({ width: 16, height: 16 });
+  tray = new Tray(icon);
+  tray.setToolTip('AIO LCD');
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open AIO LCD', click: showControl },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ])
+  );
+  tray.on('double-click', showControl);
+}
+
+function showControl() {
+  if (!control || control.isDestroyed()) {
+    createControlWindow();
+    return;
+  }
+  control.show();
+  control.focus();
+}
+
+/* ------------------------------------------------------------------ status */
+
+let statusTicks = 0;
+
+function broadcastStatus() {
+  currentFps = framesThisWindow / (STATUS_INTERVAL_MS / 1000);
+
+  // Occasional console line so throughput is visible when run from a terminal.
+  if (++statusTicks % 10 === 0) {
+    console.log(
+      `fps=${currentFps.toFixed(1)} dropped=${droppedThisWindow} ` +
+        `frame=${lastFrameMs}ms ${(lastFrameBytes / 1024).toFixed(0)}KB`
+    );
+  }
+
+  framesThisWindow = 0;
+  droppedThisWindow = 0;
+
+  if (!control || control.isDestroyed()) return;
+  control.webContents.send('status', {
+    connected: !!display,
+    device: 'LCD6-HD',
+    fps: currentFps.toFixed(1),
+    frameKB: (lastFrameBytes / 1024).toFixed(0),
+    frameMs: lastFrameMs,
+    width: WIDTH,
+    height: HEIGHT,
+    error: deviceError,
+  });
+}
+
+/* ------------------------------------------------------------------ sensors */
 
 async function startSensorLoop() {
   sensors = new Sensors();
   const tick = async () => {
     try {
       const reading = await sensors.read();
-      if (window && !window.isDestroyed()) {
-        window.webContents.send('sensors', JSON.parse(JSON.stringify(reading)));
+      if (offscreen && !offscreen.isDestroyed()) {
+        offscreen.webContents.send('sensors', JSON.parse(JSON.stringify(reading)));
       }
     } catch (err) {
       console.error('Sensor read failed:', err.message);
@@ -138,33 +329,108 @@ async function startSensorLoop() {
   sensorTimer = setInterval(tick, SENSOR_INTERVAL_MS);
 }
 
-app.whenReady().then(async () => {
-  console.log(`Theme: ${THEME}`);
+/* ------------------------------------------------------------------ settings */
 
-  display = new LcdDisplay();
-  try {
-    display.open();
-    await display.configure({ brightness: 100 });
-    console.log(`Panel open: ${display.width}x${display.height}`);
-  } catch (err) {
-    console.error('\nCould not open the panel:', err.message);
-    app.quit();
-    return;
+/** Apply a settings change, reloading or reconfiguring only what changed. */
+async function applySettings(before, after) {
+  const contentChanged =
+    before.mode !== after.mode ||
+    before.theme !== after.theme ||
+    before.media.path !== after.media.path ||
+    before.media.fit !== after.media.fit ||
+    before.media.loop !== after.media.loop;
+
+  if (contentChanged) loadContent();
+  else pushSettings();
+
+  if ((before.brightness !== after.brightness || before.flipped !== after.flipped) && display) {
+    try {
+      await display.configure({
+        brightness: after.brightness,
+        flipped: after.flipped,
+      });
+    } catch (err) {
+      logFrameError(err.message);
+    }
   }
 
-  createWindow();
-  await startSensorLoop();
+  if (before.autoStart !== after.autoStart) {
+    app.setLoginItemSettings({ openAtLogin: after.autoStart });
+  }
+}
 
-  // Periodic throughput report; useful while tuning FRAME_RATE.
-  setInterval(() => {
-    console.log(`frames sent=${sentFrames} dropped=${droppedFrames}`);
-  }, 10000);
-});
+function registerIpc() {
+  ipcMain.handle('settings:get', () => settings.values);
 
-ipcMain.handle('panel-size', () => ({ width: WIDTH, height: HEIGHT }));
+  ipcMain.handle('settings:update', async (_event, patch) => {
+    const before = JSON.parse(JSON.stringify(settings.values));
+    const after = settings.update(patch);
+    await applySettings(before, after);
+    return after;
+  });
+
+  ipcMain.handle('themes:list', () => listThemes());
+
+  ipcMain.handle('media:pick', async () => {
+    const result = await dialog.showOpenDialog(control, {
+      title: 'Choose an image, GIF or video',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Media', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'mp4', 'webm', 'mkv', 'mov', 'm4v'] },
+        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'] },
+        { name: 'Video', extensions: ['mp4', 'webm', 'mkv', 'mov', 'm4v'] },
+      ],
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle('panel-size', () => ({ width: WIDTH, height: HEIGHT }));
+  ipcMain.handle('window:hide', () => control && control.hide());
+  ipcMain.handle('app:quit', () => app.quit());
+}
+
+/* ------------------------------------------------------------------ startup */
+
+// A second copy would fight the first for the USB interface.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', showControl);
+
+  app.whenReady().then(async () => {
+    settings = new Settings(app.getPath('userData'));
+    settings.load();
+
+    registerIpc();
+    createControlWindow();
+    createTray();
+
+    display = new LcdDisplay();
+    try {
+      display.open();
+      await display.configure({
+        brightness: settings.values.brightness,
+        flipped: settings.values.flipped,
+      });
+      console.log(`Panel open: ${WIDTH}x${HEIGHT}`);
+    } catch (err) {
+      // The UI stays up and reports it, rather than the app vanishing.
+      display = null;
+      deviceError = err.message.split('\n')[0];
+      console.error('Could not open the panel:', deviceError);
+    }
+
+    createOffscreen();
+    await startSensorLoop();
+    statusTimer = setInterval(broadcastStatus, STATUS_INTERVAL_MS);
+  });
+}
 
 function shutdown() {
+  quitting = true;
   if (sensorTimer) clearInterval(sensorTimer);
+  if (statusTimer) clearInterval(statusTimer);
   if (display) {
     try {
       display.close();
@@ -174,5 +440,6 @@ function shutdown() {
 }
 
 app.on('before-quit', shutdown);
-app.on('window-all-closed', () => app.quit());
+// Closing the control window hides it; the app lives in the tray.
+app.on('window-all-closed', () => {});
 process.on('SIGINT', () => app.quit());
