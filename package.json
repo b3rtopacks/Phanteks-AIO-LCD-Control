@@ -10,7 +10,8 @@
     "probe": "node src/probe.js",
     "descriptors": "node src/descriptors.js",
     "verify": "node src/verify.js",
-    "dist": "electron-builder --win nsis"
+    "dist": "electron-builder --win nsis",
+    "pack": "electron-builder --dir"
   },
   "dependencies": {
     "jpeg-js": "^0.4.4",
@@ -27,16 +28,22 @@
     "files": [
       "src/**/*",
       "themes/**/*",
+      "assets/**/*",
       "package.json"
     ],
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "icon": "assets/icon.png"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
-    }
-  }
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "AIO LCD"
+    },
+    "npmRebuild": false
+  },
+  "author": "Daryl Lopez"
 }

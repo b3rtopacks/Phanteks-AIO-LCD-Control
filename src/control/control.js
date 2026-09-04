@@ -42,6 +42,7 @@ function render() {
   el('quality').value = settings.quality;
   el('quality-out').value = settings.quality;
 
+  el('commit-mode').value = settings.commitMode || 'config';
   el('flip').checked = !!settings.flipped;
   el('auto-start').checked = !!settings.autoStart;
   el('start-min').checked = !!settings.startMinimised;
@@ -102,6 +103,7 @@ function wire() {
   slider('brightness', 'brightness-out', 'brightness');
   slider('quality', 'quality-out', 'quality');
 
+  el('commit-mode').addEventListener('change', (e) => patch({ commitMode: e.target.value }));
   el('flip').addEventListener('change', (e) => patch({ flipped: e.target.checked }));
   el('auto-start').addEventListener('change', (e) => patch({ autoStart: e.target.checked }));
   el('start-min').addEventListener('change', (e) =>

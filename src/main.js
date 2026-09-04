@@ -48,6 +48,17 @@ let sensorTimer = null;
 let statusTimer = null;
 let quitting = false;
 
+/**
+ * Offscreen rendering composites in software. With GPU acceleration on, video
+ * frames are decoded into a texture the offscreen path never sees, so <video>
+ * arrives black or stuck on the first frame. Disabling it costs some CPU and
+ * makes video and GIF playback actually work.
+ */
+app.disableHardwareAcceleration();
+
+/** Kept so a freshly loaded theme gets data immediately, not a second later. */
+let lastReading = null;
+
 let sending = false;
 let framesThisWindow = 0;
 let droppedThisWindow = 0;
@@ -224,10 +235,26 @@ function createOffscreen() {
 
   offscreen.webContents.setFrameRate(FRAME_RATE);
   offscreen.webContents.on('paint', onPaint);
+
+  // The offscreen page has no visible devtools, so surface its console here -
+  // a theme that throws would otherwise fail silently and just stop updating.
+  offscreen.webContents.on('console-message', (_e, level, message, line, source) => {
+    const where = source ? `${source.split(/[\\/]/).pop()}:${line}` : 'theme';
+    console.log(`[theme ${where}] ${message}`);
+  });
+  offscreen.webContents.on('render-process-gone', (_e, details) =>
+    console.error('Theme renderer gone:', details.reason)
+  );
+  offscreen.webContents.on('did-fail-load', (_e, code, description, url) =>
+    console.error(`Theme failed to load (${code} ${description}): ${url}`)
+  );
   // Re-applied on every navigation so switching themes keeps the rotation.
   offscreen.webContents.on('dom-ready', () => {
     offscreen.webContents.insertCSS(PANEL_CSS);
     pushSettings();
+    // Without this the first committed frame is whatever the theme looks like
+    // with no data - placeholders - and it would sit there until the next tick.
+    if (lastReading) offscreen.webContents.send('sensors', lastReading);
   });
 
   loadContent();
@@ -321,9 +348,10 @@ async function startSensorLoop() {
   sensors = new Sensors();
   const tick = async () => {
     try {
-      const reading = await sensors.read();
+      const reading = JSON.parse(JSON.stringify(await sensors.read()));
+      lastReading = reading;
       if (offscreen && !offscreen.isDestroyed()) {
-        offscreen.webContents.send('sensors', JSON.parse(JSON.stringify(reading)));
+        offscreen.webContents.send('sensors', reading);
       }
     } catch (err) {
       console.error('Sensor read failed:', err.message);
@@ -346,6 +374,8 @@ async function applySettings(before, after) {
 
   if (contentChanged) loadContent();
   else pushSettings();
+
+  if (display) display.commitMode = after.commitMode;
 
   if ((before.brightness !== after.brightness || before.flipped !== after.flipped) && display) {
     try {
@@ -410,7 +440,7 @@ if (!app.requestSingleInstanceLock()) {
     createControlWindow();
     createTray();
 
-    display = new LcdDisplay();
+    display = new LcdDisplay({ commitMode: settings.values.commitMode });
     try {
       display.open();
       await display.configure({

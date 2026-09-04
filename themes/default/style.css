@@ -172,6 +172,12 @@ body {
   white-space: nowrap;
 }
 
+/*
+ * `.card` sets display:flex, which beats the browser's [hidden] rule, so hiding
+ * a card via the hidden attribute needs saying explicitly.
+ */
+.card[hidden] { display: none !important; }
+
 /* Severity states, applied by theme.js. */
 .card.warn .fill { stroke: var(--warn); }
 .card.hot .fill { stroke: var(--hot); }

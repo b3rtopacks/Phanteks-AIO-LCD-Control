@@ -45,6 +45,13 @@ const DEFAULTS = {
   /** Rotate the panel 180 degrees, for coolers mounted the other way up. */
   flipped: false,
 
+  /**
+   * How each frame is committed to the panel. An image alone never appears.
+   * 'config' re-sends the display config, which is cheap. 'layout' re-selects
+   * the layout, which always works but recomposites and can flicker.
+   */
+  commitMode: 'config',
+
   startMinimised: false,
   autoStart: false,
 };

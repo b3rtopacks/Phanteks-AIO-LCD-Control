@@ -48,6 +48,8 @@ class LcdDisplay {
     this.brightness = options.brightness ?? 100;
     this.flipped = options.flipped ?? false;
     this.layoutSettleMs = options.layoutSettleMs ?? 0;
+    /** How each frame is committed: 'config' (cheap) or 'layout' (recomposites). */
+    this.commitMode = options.commitMode || 'config';
     this._configured = false;
     // Layout is selected once per session, not per frame - see showEncoded.
     this._layoutSelected = false;
@@ -110,13 +112,28 @@ class LcdDisplay {
     if (!this._configured) await this.configure();
     await this.device.sendImage(image, P.BG_SLOT, onProgress);
 
-    // The layout is selected ONCE, not per frame. Selecting it makes the panel
-    // re-composite from scratch, and doing that on every frame of a stream
-    // shows up as flickering. Once a layout is active, pushing an image is
-    // enough to update what is on screen.
+    // An image on its own does not appear: something must commit it.
+    //
+    // Selecting the layout definitely commits, but it makes the panel
+    // re-composite from scratch, which on a stream reads as flickering.
+    // Re-sending the config appears to commit far more cheaply. Which one a
+    // given panel needs is exposed as a setting rather than guessed at, since
+    // picking wrong either flickers or freezes.
+    //
+    // The FIRST commit always uses the layout - that is what puts the panel
+    // into background-image mode in the first place.
     if (!this._layoutSelected) {
       await this.device.setLayout(P.LAYOUT_FULLSCREEN, this.layoutSettleMs);
       this._layoutSelected = true;
+    } else if (this.commitMode === 'layout') {
+      await this.device.setLayout(P.LAYOUT_FULLSCREEN, this.layoutSettleMs);
+    } else if (this.commitMode === 'config') {
+      await this.device.setConfig({
+        power: 1,
+        brightness: this.brightness,
+        bgMode: 0,
+        direction: this.direction,
+      });
     }
     return image.length;
   }
