@@ -124,11 +124,18 @@ class LcdDevice {
     this.epOut.timeout = ACK_TIMEOUT_MS;
   }
 
-  /** Send one HID command report. Firmware commands are rejected in buildHidReport. */
+  /**
+   * Send one HID command report. Firmware commands are rejected in buildHidReport.
+   *
+   * The Buffer is passed straight to node-hid. Converting it to a plain array
+   * first (Array.from) allocated a 1025-element array of boxed numbers for
+   * every page, roughly 130 per frame, which was a large share of the memory
+   * churn that built up while the app was left running.
+   */
   sendCommand(fields) {
     if (!this.hid) throw new Error('Device is not open.');
     const report = P.buildHidReport(this.hidReportLength, fields);
-    this.hid.write(Array.from(report));
+    this.hid.write(report);
     return report;
   }
 
@@ -247,7 +254,7 @@ class LcdDevice {
     if (!this.hid) throw new Error('Device is not open.');
     const report = P.buildConfigPacket(this.hidReportLength, config);
     const replyPromise = this.readReply(ACK_TIMEOUT_MS, P.Cmd.LcdDetail);
-    this.hid.write(Array.from(report));
+    this.hid.write(report);
     return replyPromise;
   }
 
@@ -264,7 +271,7 @@ class LcdDevice {
   async setLayout(layoutIndex = 0, settleMs = 200) {
     if (!this.hid) throw new Error("Device is not open.");
     const report = P.buildLayoutPacket(this.hidReportLength, layoutIndex);
-    this.hid.write(Array.from(report));
+    this.hid.write(report);
     await new Promise((r) => setTimeout(r, settleMs));
     return report;
   }
@@ -289,7 +296,7 @@ class LcdDevice {
 
       // Listen before writing - the ACK can arrive before write() returns.
       const replyPromise = this.readReply(ACK_TIMEOUT_MS, P.Cmd.LcdImage);
-      this.hid.write(Array.from(packet));
+      this.hid.write(packet);
       const reply = await replyPromise;
 
       if (!reply) {
@@ -316,7 +323,7 @@ class LcdDevice {
   async setMediaWidget(options = {}, settleMs = 200) {
     if (!this.hid) throw new Error('Device is not open.');
     const report = P.buildMediaWidgetPacket(this.hidReportLength, options);
-    this.hid.write(Array.from(report));
+    this.hid.write(report);
     await new Promise((r) => setTimeout(r, settleMs));
     return report;
   }

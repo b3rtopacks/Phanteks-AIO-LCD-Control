@@ -31,14 +31,31 @@ const ICON_PATH = path.join(__dirname, '..', 'assets', 'icon.png');
 const SENSOR_INTERVAL_MS = 1000;
 const STATUS_INTERVAL_MS = 1000;
 /** Preview frames are for a human watching a window; a few a second is plenty. */
-const PREVIEW_INTERVAL_MS = 250;
+const PREVIEW_INTERVAL_MS = 500;
+/** The preview pane is a few hundred pixels wide; sending full size is waste. */
+const PREVIEW_WIDTH = 460;
 
 /**
  * The offscreen surface matches the visible panel exactly (1480x720), so frames
  * need no rotation and the window stays small enough that Windows will not
  * clamp it to the desktop work area.
  */
-const FRAME_RATE = 30;
+
+/**
+ * Paint rate for the offscreen window.
+ *
+ * This MUST track how fast we actually send, not some comfortable maximum.
+ * Every paint hands us a full 1480x720x4 bitmap - 4.3MB - so painting at 30fps
+ * while sending 2-8 allocated well over 100MB/s of frames that were dropped
+ * immediately. That churn was the memory leak: RSS climbed ~9MB/min and the app
+ * eventually died after being left running.
+ *
+ * One spare frame above the send rate keeps a fresh frame ready without
+ * building a backlog.
+ */
+function paintRateFor(maxFps) {
+  return Math.max(1, Math.min(30, Math.round(maxFps) + 1));
+}
 
 let display = null;
 let offscreen = null;
@@ -281,7 +298,8 @@ async function onPaint(_event, _dirty, image) {
     // letterboxed. Window sizing is not reliable enough to trust: even with
     // useContentSize the surface comes back a couple of pixels over, and a
     // window taller than the desktop gets clamped outright. So normalise here.
-    const jpeg = normalise(image).toJPEG(settings.values.quality);
+    const source = normalise(image);
+    const jpeg = source.toJPEG(settings.values.quality);
     await display.showEncoded(jpeg);
 
     framesThisWindow++;
@@ -292,7 +310,7 @@ async function onPaint(_event, _dirty, image) {
     lastFrameOkAt = Date.now();
     recoveryStep = 0;
 
-    sendPreview(jpeg);
+    sendPreview(source);
     dumpFrame(jpeg);
   } catch (err) {
     logFrameError(err.message);
@@ -321,13 +339,28 @@ function dumpFrame(jpeg) {
   }
 }
 
-/** Throttled copy of the live frame for the control window's preview. */
-function sendPreview(jpeg) {
+/**
+ * Throttled, downscaled copy of the live frame for the control window.
+ *
+ * Sent at a fraction of panel resolution: the preview pane is only a few
+ * hundred pixels wide, so a full-size frame meant a ~185KB base64 string
+ * several times a second for no visible benefit. That was a large share of the
+ * memory churn while the window was open. Skipped entirely when it is hidden,
+ * which is the normal case once the app is in the tray.
+ */
+function sendPreview(source) {
+  if (process.env.AIO_LCD_NO_PREVIEW) return; // for isolating leak sources
   const now = Date.now();
   if (now - lastPreviewAt < PREVIEW_INTERVAL_MS) return;
   if (!control || control.isDestroyed() || !control.isVisible()) return;
   lastPreviewAt = now;
-  control.webContents.send('preview', `data:image/jpeg;base64,${jpeg.toString('base64')}`);
+
+  try {
+    const small = source.resize({ width: PREVIEW_WIDTH, quality: 'good' }).toJPEG(55);
+    control.webContents.send('preview', `data:image/jpeg;base64,${small.toString('base64')}`);
+  } catch {
+    // A preview is a convenience; it must never disturb the panel.
+  }
 }
 
 /* ------------------------------------------------------------------ content */
@@ -483,7 +516,7 @@ function createOffscreen() {
     },
   });
 
-  offscreen.webContents.setFrameRate(FRAME_RATE);
+  offscreen.webContents.setFrameRate(paintRateFor(settings.values.maxFps));
   offscreen.webContents.on('paint', onPaint);
 
   // The offscreen page has no visible devtools, so surface its console here -
@@ -653,6 +686,10 @@ async function applySettings(before, after) {
 
   if (contentChanged) loadContent();
   else pushSettings();
+
+  if (before.maxFps !== after.maxFps && offscreen && !offscreen.isDestroyed()) {
+    offscreen.webContents.setFrameRate(paintRateFor(after.maxFps));
+  }
 
   if ((before.brightness !== after.brightness || before.flipped !== after.flipped) && display) {
     try {
