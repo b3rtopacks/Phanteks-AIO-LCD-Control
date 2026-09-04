@@ -64,6 +64,13 @@ app.disableHardwareAcceleration();
 let nativeVideoActive = false;
 let videoJob = 0;
 
+/**
+ * Why native playback failed, kept until the content changes. Per-frame errors
+ * clear on the next good frame, so a fallback to streaming would otherwise be
+ * completely silent - which is exactly how a broken ffmpeg path went unnoticed.
+ */
+let videoError = null;
+
 /** Kept so a freshly loaded theme gets data immediately, not a second later. */
 let lastReading = null;
 
@@ -97,6 +104,22 @@ function logFrameError(message) {
 // a modal error dialog. Losing log output must never take the app down.
 process.stdout.on('error', () => {});
 process.stderr.on('error', () => {});
+
+/**
+ * Append a line to a log file beside the settings.
+ *
+ * A packaged app launched from a shortcut has no console, so console.error goes
+ * nowhere - which is how a broken ffmpeg path silently fell back to streaming
+ * with no way to see why. Failures worth diagnosing go here too.
+ */
+function logToFile(message) {
+  try {
+    const file = path.join(app.getPath('userData'), 'aio-lcd.log');
+    fs.appendFileSync(file, `${new Date().toISOString()}  ${message}\n`);
+  } catch {
+    // Logging must never be the thing that breaks the app.
+  }
+}
 
 /**
  * Pinned to the panel's exact surface so a theme cannot introduce scrollbars or
@@ -236,7 +259,12 @@ async function applyContent() {
   const { mode, media } = settings.values;
   const job = ++videoJob; // supersedes any transcode still running
 
+  videoError = null;
   const wantsNative = mode === 'media' && media.path && isPlayable(media.path);
+  logToFile(
+    `applyContent: mode=${mode} path=${media.path || '(none)'} ` +
+      `playable=${media.path ? isPlayable(media.path) : false} native=${!!wantsNative}`
+  );
 
   if (!wantsNative) {
     nativeVideoActive = false;
@@ -283,8 +311,9 @@ async function applyContent() {
     console.log(`Native playback started (${(mp4.length / 1048576).toFixed(1)} MB).`);
   } catch (err) {
     console.error('Native video failed:', err.message);
+    logToFile('Native video failed: ' + err.message);
+    videoError = err.message;
     setVideoStatus(null);
-    deviceError = err.message;
     // Fall back to streaming the file as frames rather than leaving it blank.
     nativeVideoActive = false;
     if (offscreen && !offscreen.isDestroyed()) {
@@ -296,7 +325,11 @@ async function applyContent() {
 
 /** Kept for callers that just want the current content re-applied. */
 function loadContent() {
-  applyContent();
+  applyContent().catch((err) => {
+    console.error('applyContent failed:', err.message);
+    logToFile('applyContent failed: ' + err.message);
+    videoError = err.message;
+  });
 }
 
 function listThemes() {
@@ -445,6 +478,7 @@ function broadcastStatus() {
     height: HEIGHT,
     error: deviceError,
     videoStatus,
+    videoError,
     nativeVideo: nativeVideoActive,
   });
 }
@@ -540,6 +574,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     settings = new Settings(app.getPath('userData'));
     settings.load();
+    logToFile('started; settings=' + settings.file);
 
     registerIpc();
     createControlWindow();

@@ -122,7 +122,12 @@ window.control.onStatus((status) => {
   dot.classList.toggle('ok', status.connected && !status.error);
   dot.classList.toggle('err', !!status.error);
 
-  if (status.error) {
+  if (status.videoError) {
+    // Native playback failed and we fell back to streaming; say so rather than
+    // looking identical to success.
+    el('status-text').textContent = `Video: ${status.videoError}`;
+    dot.classList.add('err');
+  } else if (status.error) {
     el('status-text').textContent = status.error;
   } else if (status.videoStatus) {
     // Converting or uploading a clip for the panel's own decoder.

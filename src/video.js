@@ -22,12 +22,28 @@ const { execFile, spawn } = require('child_process');
 
 const P = require('./protocol');
 
-/** Bundled binary, so this does not depend on NexLinq being installed. */
+/**
+ * Path to the bundled ffmpeg, so this does not depend on NexLinq being present.
+ *
+ * In a packaged app ffmpeg-static reports a path INSIDE app.asar. An archived
+ * file cannot be executed, so it is unpacked alongside (asarUnpack) and the
+ * path has to be redirected there.
+ *
+ * This must not be guarded by fs.existsSync on the asar path: Electron's asar
+ * shim reports archived files as existing, so the guard never fired and the app
+ * tried to exec a path inside the archive.
+ */
 function ffmpegPath() {
-  let p = require('ffmpeg-static');
-  // In a packaged app the binary is unpacked beside the asar archive.
-  if (p && p.includes('app.asar') && !fs.existsSync(p)) {
-    p = p.replace('app.asar', 'app.asar.unpacked');
+  const p = require('ffmpeg-static');
+  if (!p) throw new Error('ffmpeg binary not found.');
+  return p.includes('app.asar') ? p.replace('app.asar', 'app.asar.unpacked') : p;
+}
+
+/** Verify ffmpeg is actually runnable, with a clear message when it is not. */
+function assertFfmpegUsable() {
+  const p = ffmpegPath();
+  if (!fs.existsSync(p)) {
+    throw new Error(`Bundled ffmpeg is missing at ${p}`);
   }
   return p;
 }
@@ -109,6 +125,8 @@ async function transcodeForPanel(input, options, onProgress) {
     return out; // already converted
   }
 
+  assertFfmpegUsable();
+
   const info = await probe(input);
   const fps = Math.min(P.VIDEO_MAX_FPS, Math.round(info.frameRate || P.VIDEO_MAX_FPS));
   const kbps = chooseBitrateKbps(info.duration);
@@ -178,4 +196,4 @@ async function transcodeForPanel(input, options, onProgress) {
   return out;
 }
 
-module.exports = { transcodeForPanel, isPlayable, probe, ffmpegPath };
+module.exports = { transcodeForPanel, isPlayable, probe, ffmpegPath, assertFfmpegUsable };
