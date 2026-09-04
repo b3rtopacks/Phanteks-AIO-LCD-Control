@@ -136,11 +136,25 @@ function normalise(image) {
   return image.resize({ width: WIDTH, height: HEIGHT, quality: 'good' });
 }
 
+/** When the last frame finished, for pacing. */
+let lastSendFinishedAt = 0;
+
 async function onPaint(_event, _dirty, image) {
   if (sending || !display) {
     droppedThisWindow++;
     return;
   }
+
+  // Pace the stream. Committing a frame makes the panel re-composite, and
+  // starting the next transfer before it has finished is what makes the picture
+  // flicker. Paints that arrive too soon are dropped, not queued, so the panel
+  // always gets the newest frame rather than trailing a backlog.
+  const minGap = 1000 / Math.max(1, settings.values.maxFps);
+  if (Date.now() - lastSendFinishedAt < minGap) {
+    droppedThisWindow++;
+    return;
+  }
+
   sending = true;
   const started = Date.now();
   try {
@@ -162,6 +176,7 @@ async function onPaint(_event, _dirty, image) {
     logFrameError(err.message);
   } finally {
     sending = false;
+    lastSendFinishedAt = Date.now();
   }
 }
 
@@ -375,8 +390,6 @@ async function applySettings(before, after) {
   if (contentChanged) loadContent();
   else pushSettings();
 
-  if (display) display.commitMode = after.commitMode;
-
   if ((before.brightness !== after.brightness || before.flipped !== after.flipped) && display) {
     try {
       await display.configure({
@@ -440,7 +453,7 @@ if (!app.requestSingleInstanceLock()) {
     createControlWindow();
     createTray();
 
-    display = new LcdDisplay({ commitMode: settings.values.commitMode });
+    display = new LcdDisplay();
     try {
       display.open();
       await display.configure({

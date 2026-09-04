@@ -123,11 +123,11 @@
             </span>
           </label>
           <label class="row">
-            <span class="key">Refresh</span>
-            <select id="commit-mode">
-              <option value="config">Smooth (recommended)</option>
-              <option value="layout">Compatible (may flicker)</option>
-            </select>
+            <span class="key">Frame rate</span>
+            <span class="slider">
+              <input type="range" id="max-fps" min="1" max="15" step="1" />
+              <output id="max-fps-out">8</output>
+            </span>
           </label>
 
           <label class="row check">
@@ -135,8 +135,10 @@
             <span>Rotate 180°</span>
           </label>
           <p class="hint">
-            Lower quality means smaller frames and a smoother picture. Use rotate
-            if the cooler is mounted the other way up.
+            Lower quality means smaller frames. If the panel flickers, lower the
+            frame rate — flicker comes from sending a new frame before the panel
+            has finished drawing the last one. Use rotate if the cooler is
+            mounted the other way up.
           </p>
         </fieldset>
 

@@ -81,8 +81,9 @@ class LcdDevice {
       this.usbDevice = null;
       throw new Error(
         `Could not open the bulk interface (${err.message}).\n` +
-          'Phanteks NexLinq is almost certainly still running and holding it.\n' +
-          'Quit NexLinq from the system tray, then run this again.'
+          'Another program is holding the panel - only one can drive it at a time.\n' +
+          'Usually that is Phanteks NexLinq, or another copy of this app still\n' +
+          'running (check the system tray, and Task Manager for "AIO LCD").'
       );
     }
 

@@ -46,11 +46,14 @@ const DEFAULTS = {
   flipped: false,
 
   /**
-   * How each frame is committed to the panel. An image alone never appears.
-   * 'config' re-sends the display config, which is cheap. 'layout' re-selects
-   * the layout, which always works but recomposites and can flicker.
+   * Frames per second sent to the panel.
+   *
+   * Committing a frame makes the panel re-composite. Starting the next
+   * transfer before that finishes is what causes flickering, so this caps how
+   * often frames go out. Lower is steadier; higher is smoother if the panel
+   * keeps up.
    */
-  commitMode: 'config',
+  maxFps: 8,
 
   startMinimised: false,
   autoStart: false,

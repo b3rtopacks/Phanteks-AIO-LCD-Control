@@ -58,20 +58,17 @@ async function main() {
     console.log('\nPanel should now be RED (committed with the layout).');
     await sleep(1500);
 
-    console.log('\nNow alternating RED and BLUE, committing with CONFIG only.');
-    console.log('Watch the panel for about 10 seconds.\n');
+    // Deliberately END ON BLUE. The final state is then decisive on its own:
+    // no one has to watch it happen, and the answer survives walking away.
+    console.log('\nNow sending BLUE, committed with CONFIG only...');
+    await device.sendImage(colours[1].image, P.BG_SLOT);
+    await config(device);
+    await sleep(1500);
 
-    for (let i = 0; i < SWAPS; i++) {
-      const colour = colours[(i + 1) % 2];
-      await device.sendImage(colour.image, P.BG_SLOT);
-      await config(device);
-      console.log(`  sent ${colour.name}`);
-      await sleep(HOLD_MS);
-    }
-
-    console.log('\nDid the panel ALTERNATE between red and blue?');
-    console.log('  yes -> config commits, and streaming will be smooth');
-    console.log('  no (stuck on red) -> only the layout commits');
+    console.log('\n=== Look at the panel now ===');
+    console.log('  BLUE -> config commits. Streaming will be smooth.');
+    console.log('  RED  -> config does NOT commit; only the layout does.');
+    console.log('\nIt stays on that colour until something else is sent.');
   } finally {
     device.close();
   }

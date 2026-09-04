@@ -11,10 +11,14 @@
  *   - Sending a LANDSCAPE frame with an even direction therefore needs no
  *     rotation on our side at all. 0 and 2 differ by 180 degrees, which covers
  *     either way the cooler ends up mounted.
- *   - Selecting a layout makes the panel re-composite, so the first image must
- *     be in place BEFORE the layout is selected. After that the layout is left
- *     alone: re-selecting it per frame re-composites every time, which reads as
- *     flickering on a stream.
+ *   - An image on its own never appears. Selecting the layout is what commits
+ *     it, so the image must be in place BEFORE the layout goes out, and the
+ *     layout goes out on EVERY frame. Re-sending the config was tested as a
+ *     cheaper commit and does not work - the panel keeps the previous frame.
+ *   - Committing re-composites the panel. That is not what made it flicker:
+ *     beginning the next transfer while it was still compositing was. Frames
+ *     are paced upstream (maxFps) rather than committed less often, because
+ *     committing less often just freezes the picture.
  *
  * An earlier version rendered portrait and rotated 90 degrees to compensate.
  * That forced a 720x1480 offscreen window, which Windows clamps to the desktop
@@ -48,8 +52,6 @@ class LcdDisplay {
     this.brightness = options.brightness ?? 100;
     this.flipped = options.flipped ?? false;
     this.layoutSettleMs = options.layoutSettleMs ?? 0;
-    /** How each frame is committed: 'config' (cheap) or 'layout' (recomposites). */
-    this.commitMode = options.commitMode || 'config';
     this._configured = false;
     // Layout is selected once per session, not per frame - see showEncoded.
     this._layoutSelected = false;
@@ -112,29 +114,17 @@ class LcdDisplay {
     if (!this._configured) await this.configure();
     await this.device.sendImage(image, P.BG_SLOT, onProgress);
 
-    // An image on its own does not appear: something must commit it.
+    // An image on its own does not appear: selecting the layout is what commits
+    // it. Re-sending the config was tested on hardware and does NOT commit -
+    // the panel stayed on the previously committed frame - so the layout is the
+    // only option and it goes out every frame.
     //
-    // Selecting the layout definitely commits, but it makes the panel
-    // re-composite from scratch, which on a stream reads as flickering.
-    // Re-sending the config appears to commit far more cheaply. Which one a
-    // given panel needs is exposed as a setting rather than guessed at, since
-    // picking wrong either flickers or freezes.
-    //
-    // The FIRST commit always uses the layout - that is what puts the panel
-    // into background-image mode in the first place.
-    if (!this._layoutSelected) {
-      await this.device.setLayout(P.LAYOUT_FULLSCREEN, this.layoutSettleMs);
-      this._layoutSelected = true;
-    } else if (this.commitMode === 'layout') {
-      await this.device.setLayout(P.LAYOUT_FULLSCREEN, this.layoutSettleMs);
-    } else if (this.commitMode === 'config') {
-      await this.device.setConfig({
-        power: 1,
-        brightness: this.brightness,
-        bgMode: 0,
-        direction: this.direction,
-      });
-    }
+    // Selecting it makes the panel re-composite. That is not what caused the
+    // flickering: starting the next image transfer while the panel was still
+    // compositing was. Frames are paced upstream instead of committing less
+    // often, since committing less often just freezes the picture.
+    this._layoutSelected = true;
+    await this.device.setLayout(P.LAYOUT_FULLSCREEN, this.layoutSettleMs);
     return image.length;
   }
 
