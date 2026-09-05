@@ -634,20 +634,27 @@ function wireTabs() {
  * a physical action only the user can take.
  */
 const RGB_BLOCKED_HELP = `
-  <strong>The controller is ignoring lighting changes.</strong>
-  Not this app specifically — it accepts the write and discards it, and MSI
-  Center cannot change the lighting either. Things to try, easiest first:
+  <strong>The controller accepted the change and ignored it.</strong>
+  MSI Center cannot change the lighting either, so this is the controller
+  refusing software control rather than a fault in this app.
   <ol>
-    <li><strong>Full power cycle</strong>, not a reboot. Shut down, switch the
-        PSU off at the back or unplug it, hold the power button ~10&nbsp;s, wait
-        30&nbsp;s. The controller keeps its state across warm reboots, which is
-        why it is still running the pattern you last set.</li>
-    <li><strong>Check the BIOS lighting settings.</strong> If onboard LED
-        control is set to a BIOS or hardware mode, software writes are ignored
-        by design.</li>
-    <li><strong>Repair the MSI Center SDK.</strong> Its version and the MSI
-        Center app version can drift apart, which is a known cause of
-        "the UI works but nothing changes".</li>
+    <li><strong>Most likely: PawnIO, the driver LibreHardwareMonitor installs.</strong>
+        It is a ring-0 driver, and MSI Center reaches your board through its own
+        (<code>MsIo</code>). Two kernel drivers arbitrating the same hardware is
+        a known cause of writes being accepted and dropped. Exit
+        LibreHardwareMonitor, untick its auto-start on the Readouts tab, and
+        <strong>reboot</strong> — PawnIO is demand-loaded and stays resident
+        until you do. If that fixes it, the trade is CPU temperature on the
+        panel versus MSI Center lighting.</li>
+    <li><strong>Full revert:</strong> run
+        <code>C:\\Program Files\\PawnIO\\uninstall.exe</code> and reboot. That
+        removes the only lasting system change this project made.</li>
+    <li><strong>Full power cycle</strong>, not a reboot — PSU off or unplugged,
+        power button held ~10&nbsp;s, wait 30&nbsp;s. The controller keeps state
+        across warm reboots, which is why it still runs the pattern you set.</li>
+    <li><strong>Repair the MSI Center SDK.</strong> Its version can drift from
+        the MSI Center app's, a known cause of "the UI works but nothing
+        changes".</li>
   </ol>
 `;
 

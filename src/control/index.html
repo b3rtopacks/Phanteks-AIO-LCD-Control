@@ -195,6 +195,14 @@
               access to LHM, not to us. Readings come back over localhost only.
               Auto-start prompts at most <strong>once per run</strong>.
             </p>
+            <p class="hint">
+              <strong>Trade-off worth knowing:</strong> LibreHardwareMonitor
+              installs a kernel driver called <em>PawnIO</em>, and MSI Center
+              reaches your motherboard through its own. Two of those arbitrating
+              the same hardware can stop MSI Center's lighting control from
+              taking effect. If your RGB stops responding, this is the first
+              thing to turn off.
+            </p>
           </fieldset>
 
           <fieldset class="group">
