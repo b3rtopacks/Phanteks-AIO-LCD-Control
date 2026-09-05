@@ -26,8 +26,9 @@ const { LcdDisplay, WIDTH, HEIGHT } = require('./display');
 const { Sensors } = require('./sensors');
 const { LhmLauncher } = require('./lhm-launcher');
 const { Settings } = require('./settings');
-const { transcodeForPanel, isPlayable } = require('./video');
+const { transcodeForPanel, isPlayable, clearCache } = require('./video');
 const { Weather, geocode, placeLabel } = require('./weather');
+const { MysticLight } = require('./rgb');
 
 const THEMES_DIR = path.join(__dirname, '..', 'themes');
 const ICON_PATH = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -79,6 +80,8 @@ let tray = null;
 let sensors = null;
 let weather = null;
 let lhmLauncher = null;
+/** Motherboard RGB. Stateless enough to build once at load. */
+const mysticLight = new MysticLight();
 let settings = null;
 let sensorTimer = null;
 let statusTimer = null;
@@ -1032,13 +1035,62 @@ function registerIpc() {
       return { ok, reason: ok ? null : deviceError };
     }
     try {
-      // The layout commits a frame, so forcing a re-select guarantees the next
-      // frame is actually shown rather than transferred and ignored.
+      // Put the panel back into image mode before reloading. Without this a
+      // refresh while a clip was playing did nothing at all: the panel was
+      // still composing its own video and ignored everything we sent, which
+      // is exactly the "refresh should fix it but doesn't" case.
+      nativeVideoActive = false;
+      videoJob++; // abandon any transcode still in flight
+      await display.resetMedia();
       display.invalidateLayout();
-    } catch { /* not fatal */ }
+    } catch (err) {
+      logToFile('refresh: reset failed: ' + err.message);
+    }
+    clearPending();
     lastSendStartedAt = 0; // let the next paint through immediately
+    videoError = null;
     loadContent();
     return { ok: true };
+  });
+
+  /*
+   * Drop every cached transcode and re-apply.
+   *
+   * Clips are cached by content and settings, so re-encoding is normally
+   * pointless - but a transcode interrupted partway leaves a file that looks
+   * valid and plays badly, and nothing else can tell the app to try again.
+   */
+  ipcMain.handle('panel:clearCache', async () => {
+    let result = { removed: 0, bytes: 0 };
+    try {
+      result = clearCache(app.getPath('userData'));
+      logToFile(`cleared video cache: ${result.removed} files, ${Math.round(result.bytes / 1048576)} MB`);
+    } catch (err) {
+      logToFile('clearCache failed: ' + err.message);
+      return { ok: false, reason: err.message };
+    }
+    if (display) {
+      try {
+        nativeVideoActive = false;
+        videoJob++;
+        await display.resetMedia();
+      } catch { /* not fatal */ }
+    }
+    videoError = null;
+    loadContent();
+    return { ok: true, ...result };
+  });
+
+  /*
+   * Motherboard RGB. Reads are reliable; writes are attempted honestly and
+   * their refusal is reported rather than hidden - see src/rgb.js.
+   */
+  ipcMain.handle('rgb:read', () => mysticLight.read());
+  ipcMain.handle('rgb:apply', (_event, hex, zone) => {
+    const only = zone === 'all' || zone == null ? null : Number(zone);
+    const result = mysticLight.apply(hex, Number.isFinite(only) ? only : null);
+    if (!result.ok) logToFile(`rgb apply failed: ${result.error}`);
+    return result;
   });
 
   ipcMain.handle('presets:save', (_event, name) => settings.savePreset(name));

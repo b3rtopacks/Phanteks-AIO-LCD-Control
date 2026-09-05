@@ -55,6 +55,8 @@ class LcdDisplay {
     this._configured = false;
     // Layout is selected once per session, not per frame - see showEncoded.
     this._layoutSelected = false;
+    // True while the panel owns the screen with its own decoder.
+    this._videoMode = false;
   }
 
   get width() {
@@ -112,6 +114,14 @@ class LcdDisplay {
    */
   async showEncoded(image, onProgress) {
     if (!this._configured) await this.configure();
+
+    // Leaving video mode is not implicit. playVideo declares a MEDIA widget in
+    // mode 1, and the panel keeps composing that clip until the widget is
+    // redeclared - so pushing stills at a panel still in video mode did
+    // nothing, which is why switching from a video to widgets appeared to hang
+    // and then refused to switch again.
+    if (this._videoMode) await this.resetMedia();
+
     await this.device.sendImage(image, P.BG_SLOT, onProgress);
 
     // An image on its own does not appear: selecting the layout is what commits
@@ -134,6 +144,22 @@ class LcdDisplay {
   }
 
   /**
+   * Put the panel back into image mode.
+   *
+   * mode 0 is "image" in the same LcdInfo widget packet that mode 1 declares
+   * video, so redeclaring the widget is how you stop a clip. There is no
+   * separate stop command - the widget IS the state.
+   */
+  async resetMedia() {
+    this._videoMode = false;
+    this._layoutSelected = false;
+    await this.device.setMediaWidget(
+      { layoutIndex: P.LAYOUT_FULLSCREEN, index: 0, count: 1, mode: 0 },
+      200
+    );
+  }
+
+  /**
    * Hand a whole H.264 clip to the panel's own decoder.
    *
    * Verified on hardware: plays smoothly at full rate with no USB traffic and
@@ -146,6 +172,10 @@ class LcdDisplay {
    */
   async playVideo(mp4, onProgress) {
     if (!this._configured) await this.configure();
+
+    // Clear any clip already playing before declaring the next one. Uploading
+    // over a running video was the other half of "it will not switch after".
+    if (this._videoMode) await this.resetMedia();
 
     const widget = {
       layoutIndex: P.LAYOUT_FULLSCREEN,
@@ -161,7 +191,8 @@ class LcdDisplay {
     await this.device.setMediaWidget(widget, 200);
 
     // The panel now owns the screen; the next still frame must re-establish
-    // background-image mode.
+    // background-image mode, which showEncoded does via resetMedia().
+    this._videoMode = true;
     this._layoutSelected = false;
     return mp4.length;
   }

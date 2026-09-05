@@ -33,6 +33,12 @@ contextBridge.exposeInMainWorld('control', {
   locateLhm: async () => ({ ok: false, reason: 'cancelled' }),
   pickMedia: async () => null,
   refreshPanel: async () => ({ ok: true }),
+  clearVideoCache: async () => ({ ok: true, removed: 2, bytes: 0 }),
+  rgbRead: async () => ({
+    available: true, product: 'MYSTIC LIGHT',
+    zones: Array.from({ length: 15 }, (_, i) => ({ index: i, mode: 1, speed: 20, colour: '#ff0000' })),
+  }),
+  rgbApply: async () => ({ ok: false, rejected: true, error: 'ignored' }),
   onStatus(callback) {
     setTimeout(
       () =>

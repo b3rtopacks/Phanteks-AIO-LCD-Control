@@ -232,3 +232,69 @@ input[type="text"][readonly] { color: var(--muted); }
 
 /* The frame rate is being held below the slider to stop flicker. */
 .info dd.capped { color: var(--warn); }
+
+/* ---------- tabs ---------- */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  flex-shrink: 0;
+}
+.tab {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  padding: 9px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab:hover { color: var(--text); background: var(--panel-2); }
+.tab.active { background: var(--accent); color: #04211f; font-weight: 600; }
+
+.tabpanel { display: none; flex-direction: column; gap: 16px; }
+.tabpanel.active { display: flex; }
+
+/* Actions that live with the preview rather than in a tab. */
+.pane-actions { display: flex; gap: 8px; }
+.pane-actions .btn { flex: 1; }
+
+/* ---------- RGB ---------- */
+
+input[type="color"] {
+  width: 54px; height: 30px; padding: 2px;
+  background: var(--panel-2);
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.slider output { min-width: 68px; }
+
+.zones { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.swatch {
+  width: 26px; height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--edge);
+}
+
+/* A blocking explanation, e.g. the controller refusing writes. */
+.notice {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border: 1px solid #46320f;
+  background: rgba(255, 179, 64, 0.08);
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #e8d5b0;
+}
+.notice strong { color: var(--warn); }
+.notice ol { margin: 8px 0 0 18px; }
+.notice li { margin-bottom: 5px; }

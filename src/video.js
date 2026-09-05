@@ -196,4 +196,33 @@ async function transcodeForPanel(input, options, onProgress) {
   return out;
 }
 
-module.exports = { transcodeForPanel, isPlayable, probe, ffmpegPath, assertFfmpegUsable };
+/**
+ * Delete every cached transcode.
+ *
+ * A clip is cached by content and settings, so a re-encode is normally
+ * pointless. This exists for when the cache itself is the problem - a
+ * transcode interrupted partway leaves a file that looks valid and plays
+ * badly, and there is otherwise no way to tell the app to try again.
+ *
+ * @returns {{removed:number, bytes:number}}
+ */
+function clearCache(base) {
+  const dir = cacheDir(base);
+  let removed = 0;
+  let bytes = 0;
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    try {
+      bytes += fs.statSync(file).size;
+      fs.unlinkSync(file);
+      removed++;
+    } catch {
+      // In use or already gone - not worth failing the whole sweep.
+    }
+  }
+  return { removed, bytes };
+}
+
+module.exports = {
+  transcodeForPanel, isPlayable, probe, ffmpegPath, assertFfmpegUsable, clearCache,
+};

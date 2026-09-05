@@ -36,6 +36,13 @@ contextBridge.exposeInMainWorld('control', {
   /** Re-send the current content, reopening the panel first if it is missing. */
   refreshPanel: () => ipcRenderer.invoke('panel:refresh'),
 
+  /** Drop cached transcodes, then re-apply the current content. */
+  clearVideoCache: () => ipcRenderer.invoke('panel:clearCache'),
+
+  /** Motherboard RGB (MSI Mystic Light over USB HID). */
+  rgbRead: () => ipcRenderer.invoke('rgb:read'),
+  rgbApply: (hex, zone) => ipcRenderer.invoke('rgb:apply', hex, zone),
+
   /** Live status: fps, frame size, device identity, errors. */
   onStatus(callback) {
     const handler = (_event, status) => callback(status);

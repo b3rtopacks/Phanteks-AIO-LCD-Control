@@ -460,6 +460,29 @@ function wire() {
     }, 1800);
   });
 
+  /*
+   * Drop cached transcodes and re-apply.
+   *
+   * Separate from Refresh because it is a different failure: refresh fixes a
+   * panel showing the wrong thing, this fixes a CLIP that is wrong - a
+   * transcode interrupted partway leaves a file that looks valid and plays
+   * badly, and nothing else can tell the app to encode it again.
+   */
+  el('btn-clear-cache').addEventListener('click', async () => {
+    const button = el('btn-clear-cache');
+    button.disabled = true;
+    button.textContent = 'Clearing…';
+    const result = await window.control.clearVideoCache();
+    button.textContent =
+      result && result.ok
+        ? `Cleared ${result.removed} file${result.removed === 1 ? '' : 's'}`
+        : 'Failed';
+    setTimeout(() => {
+      button.textContent = 'Clear video cache';
+      button.disabled = false;
+    }, 2200);
+  });
+
   el('btn-tray').addEventListener('click', () => window.control.minimiseToTray());
   el('btn-quit').addEventListener('click', () => window.control.quit());
 }
@@ -575,4 +598,144 @@ window.control.onPreview((dataUrl) => {
 
   render();
   wire();
+  wireTabs();
+  wireRgb();
 })();
+
+/* ---------- tabs ---------- */
+
+/**
+ * Plain show/hide, no routing. The panel keeps rendering whatever it was
+ * showing regardless of which tab is open - these are settings groups, not
+ * pages, and nothing here is destructive.
+ */
+function wireTabs() {
+  const tabs = [...document.querySelectorAll('.tab')];
+  const panels = [...document.querySelectorAll('.tabpanel')];
+
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      const name = tab.dataset.tab;
+      for (const t of tabs) t.classList.toggle('active', t === tab);
+      for (const p of panels) p.classList.toggle('active', p.dataset.panel === name);
+      // The RGB tab reads live hardware, so refresh it when it comes forward
+      // rather than polling a device nobody is looking at.
+      if (name === 'rgb') refreshRgb();
+    });
+  }
+}
+
+/* ---------- motherboard RGB ---------- */
+
+/**
+ * What to do when the controller refuses software control.
+ *
+ * Shown in the UI rather than buried in a log, because every one of these is
+ * a physical action only the user can take.
+ */
+const RGB_BLOCKED_HELP = `
+  <strong>The controller is ignoring lighting changes.</strong>
+  Not this app specifically — it accepts the write and discards it, and MSI
+  Center cannot change the lighting either. Things to try, easiest first:
+  <ol>
+    <li><strong>Full power cycle</strong>, not a reboot. Shut down, switch the
+        PSU off at the back or unplug it, hold the power button ~10&nbsp;s, wait
+        30&nbsp;s. The controller keeps its state across warm reboots, which is
+        why it is still running the pattern you last set.</li>
+    <li><strong>Check the BIOS lighting settings.</strong> If onboard LED
+        control is set to a BIOS or hardware mode, software writes are ignored
+        by design.</li>
+    <li><strong>Repair the MSI Center SDK.</strong> Its version and the MSI
+        Center app version can drift apart, which is a known cause of
+        "the UI works but nothing changes".</li>
+  </ol>
+`;
+
+async function refreshRgb() {
+  const state = el('rgb-state');
+  const controls = el('rgb-controls');
+  const blocked = el('rgb-blocked');
+  if (!state) return;
+
+  state.textContent = 'Reading…';
+  state.className = 'state';
+
+  const info = await window.control.rgbRead();
+
+  if (!info || !info.available) {
+    state.textContent = (info && info.error) || 'Not found';
+    state.className = 'state warn';
+    controls.hidden = true;
+    blocked.hidden = true;
+    return;
+  }
+
+  state.textContent = `${info.product} · ${info.zones.length} zones`;
+  state.className = 'state ok';
+  controls.hidden = false;
+
+  // Zone picker, plus swatches showing what each zone currently holds.
+  const select = el('rgb-zone');
+  const previous = select.value;
+  select.replaceChildren(
+    Object.assign(document.createElement('option'), { value: 'all', textContent: 'All zones' }),
+    ...info.zones.map((z) =>
+      Object.assign(document.createElement('option'), {
+        value: String(z.index),
+        textContent: `Zone ${z.index + 1}`,
+      })
+    )
+  );
+  select.value = previous || 'all';
+
+  el('rgb-zones').replaceChildren(
+    ...info.zones.map((z) => {
+      const sw = document.createElement('span');
+      sw.className = 'swatch';
+      sw.style.background = z.colour;
+      sw.title = `Zone ${z.index + 1} — ${z.colour}`;
+      return sw;
+    })
+  );
+}
+
+function wireRgb() {
+  const colour = el('rgb-colour');
+  if (!colour) return;
+
+  colour.addEventListener('input', () => {
+    el('rgb-colour-out').value = colour.value;
+  });
+
+  el('btn-rgb-refresh').addEventListener('click', refreshRgb);
+
+  el('btn-rgb-apply').addEventListener('click', async () => {
+    const button = el('btn-rgb-apply');
+    const blocked = el('rgb-blocked');
+    button.disabled = true;
+    button.textContent = 'Applying…';
+
+    const result = await window.control.rgbApply(colour.value, el('rgb-zone').value);
+
+    if (result && result.ok) {
+      blocked.hidden = true;
+      button.textContent = 'Applied ✓';
+      await refreshRgb();
+    } else if (result && result.rejected) {
+      // Distinguish "the hardware refused" from "something went wrong": only
+      // the first has a list of things the user can actually do.
+      blocked.innerHTML = RGB_BLOCKED_HELP;
+      blocked.hidden = false;
+      button.textContent = 'Rejected';
+    } else {
+      blocked.textContent = (result && result.error) || 'Could not apply.';
+      blocked.hidden = false;
+      button.textContent = 'Failed';
+    }
+
+    setTimeout(() => {
+      button.textContent = 'Apply';
+      button.disabled = false;
+    }, 1800);
+  });
+}

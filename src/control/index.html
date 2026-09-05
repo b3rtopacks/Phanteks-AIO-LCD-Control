@@ -30,81 +30,79 @@
           <div><dt>Frame size</dt><dd id="info-frame">—</dd></div>
           <div><dt>Headroom</dt><dd id="info-headroom">—</dd></div>
         </dl>
+
+        <!-- Actions that fix a misbehaving panel, next to the evidence. -->
+        <div class="pane-actions">
+          <button class="btn" id="btn-refresh">Refresh panel</button>
+          <button class="btn ghost" id="btn-clear-cache">Clear video cache</button>
+        </div>
       </section>
 
       <section class="controls">
-        <!-- Presets -->
-        <fieldset class="group">
-          <legend>Saved looks</legend>
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="content">Content</button>
+          <button class="tab" data-tab="readouts">Readouts</button>
+          <button class="tab" data-tab="display">Display</button>
+          <button class="tab" data-tab="rgb">RGB</button>
+          <button class="tab" data-tab="app">App</button>
+        </nav>
 
-          <div class="row">
-            <span class="key">Preset</span>
-            <div class="file-row">
-              <select id="preset-select"></select>
-              <button class="btn" id="btn-preset-apply">Load</button>
-              <button class="btn danger" id="btn-preset-delete">Delete</button>
+        <!-- ============================== CONTENT ============================ -->
+        <div class="tabpanel active" data-panel="content">
+          <fieldset class="group">
+            <legend>What to show</legend>
+
+            <div class="segmented" role="tablist">
+              <button class="seg" id="mode-theme" data-mode="theme">Theme</button>
+              <button class="seg" id="mode-media" data-mode="media">Image / Video</button>
             </div>
-          </div>
 
-          <div class="row">
-            <span class="key">Save as</span>
-            <div class="file-row">
-              <input type="text" id="preset-name" placeholder="Name this look" maxlength="40" />
-              <button class="btn" id="btn-preset-save">Save</button>
+            <div class="panel" id="panel-theme">
+              <label class="row">
+                <span class="key">Theme</span>
+                <select id="theme-select"></select>
+              </label>
             </div>
-          </div>
 
-          <p class="hint">
-            Saves everything about the look — theme or media, widgets, units,
-            brightness, quality and frame rate. Startup options are left alone,
-            so loading a preset never changes whether the app starts with Windows.
-            Saving under an existing name replaces it.
-          </p>
-        </fieldset>
-
-        <!-- Content -->
-        <fieldset class="group">
-          <legend>Content</legend>
-
-          <div class="segmented" role="tablist">
-            <button class="seg" id="mode-theme" data-mode="theme">Theme</button>
-            <button class="seg" id="mode-media" data-mode="media">Image / Video</button>
-          </div>
-
-          <div class="panel" id="panel-theme">
-            <label class="row">
-              <span class="key">Theme</span>
-              <select id="theme-select"></select>
-            </label>
-          </div>
-
-          <div class="panel" id="panel-media" hidden>
-            <div class="row">
-              <span class="key">File</span>
-              <div class="file-row">
-                <input type="text" id="media-path" readonly placeholder="No file chosen" />
-                <button class="btn" id="btn-pick">Choose…</button>
+            <div class="panel" id="panel-media" hidden>
+              <div class="row">
+                <span class="key">File</span>
+                <div class="file-row">
+                  <input type="text" id="media-path" readonly placeholder="No file chosen" />
+                  <button class="btn" id="btn-pick">Choose…</button>
+                </div>
               </div>
+              <label class="row">
+                <span class="key">Fit</span>
+                <select id="media-fit">
+                  <option value="cover">Fill screen (crop)</option>
+                  <option value="contain">Fit inside (letterbox)</option>
+                </select>
+              </label>
+              <label class="row check">
+                <input type="checkbox" id="media-loop" />
+                <span>Loop video</span>
+              </label>
+              <p class="hint">
+                Video and GIFs play from the panel's own decoder — full frame
+                rate, perfectly smooth. Switching widgets on means we draw the
+                frames ourselves, so animation drops to streaming and gets
+                slower. Still images are unaffected.
+              </p>
             </div>
-            <label class="row">
-              <span class="key">Fit</span>
-              <select id="media-fit">
-                <option value="cover">Fill screen (crop)</option>
-                <option value="contain">Fit inside (letterbox)</option>
-              </select>
-            </label>
-            <label class="row check">
-              <input type="checkbox" id="media-loop" />
-              <span>Loop video</span>
-            </label>
+          </fieldset>
+
+          <fieldset class="group" id="group-overlay">
+            <legend>Widgets over media</legend>
+
             <label class="row check">
               <input type="checkbox" id="overlay-enabled" />
-              <span>Show widgets over media</span>
+              <span>Show widgets over the image or video</span>
             </label>
 
             <div id="overlay-options" hidden>
               <div class="row">
-                <span class="key">Widgets</span>
+                <span class="key">Show</span>
                 <div class="checks" id="widget-list"></div>
               </div>
               <label class="row">
@@ -145,160 +143,243 @@
                 fill and stays as text.
               </p>
             </div>
+          </fieldset>
+        </div>
 
-            <p class="hint">
-              Video and GIFs play from the panel's own decoder — full frame rate,
-              perfectly smooth. Widgets mean we have to draw the frames ourselves,
-              so animated media drops to streaming and gets slower. Still images
-              are unaffected.
-            </p>
-          </div>
-        </fieldset>
+        <!-- ============================= READOUTS ============================ -->
+        <div class="tabpanel" data-panel="readouts">
+          <fieldset class="group">
+            <legend>Sensors</legend>
 
-        <!-- Readouts -->
-        <fieldset class="group">
-          <legend>Readouts</legend>
-
-          <div class="row">
-            <span class="key">Temperature</span>
-            <div class="segmented small">
-              <button class="seg" id="unit-c" data-unit="C">°C</button>
-              <button class="seg" id="unit-f" data-unit="F">°F</button>
-            </div>
-          </div>
-
-          <div class="row">
-            <span class="key">Show</span>
-            <div class="checks">
-              <label class="check"><input type="checkbox" id="sensor-cpu" /><span>CPU</span></label>
-              <label class="check"><input type="checkbox" id="sensor-gpu" /><span>GPU</span></label>
-              <label class="check"><input type="checkbox" id="sensor-mem" /><span>Memory</span></label>
-              <label class="check"><input type="checkbox" id="sensor-disk" /><span>Disk</span></label>
-            </div>
-          </div>
-          <div class="row" id="lhm-row">
-            <span class="key">CPU temp</span>
-            <div class="file-row">
-              <span id="lhm-state" class="state">Checking…</span>
-              <button class="btn" id="btn-lhm-start">Start monitor</button>
-              <button class="btn ghost" id="btn-lhm-locate">Locate…</button>
-            </div>
-          </div>
-
-          <label class="row check">
-            <input type="checkbox" id="lhm-autostart" />
-            <span>Start it automatically when CPU temperature is needed</span>
-          </label>
-
-          <p class="hint" id="cpu-temp-note">
-            Reading CPU temperature needs ring-0 access, so it comes from
-            <em>LibreHardwareMonitor</em> rather than from this app — which
-            loads no driver and never runs elevated. Starting it raises a
-            Windows UAC prompt for that reason; approving it is what grants
-            ring-0 access, to LHM and not to us. Readings come back over
-            localhost only.
-            <br /><br />
-            Auto-start prompts at most <strong>once per run</strong>, so
-            declining it never turns into repeated prompts.
-          </p>
-        </fieldset>
-
-        <!-- Weather -->
-        <fieldset class="group">
-          <legend>Weather</legend>
-
-          <label class="row check">
-            <input type="checkbox" id="weather-enabled" />
-            <span>Enable weather widgets</span>
-          </label>
-
-          <div id="weather-options" hidden>
             <div class="row">
-              <span class="key">Place</span>
-              <div class="file-row">
-                <input type="text" id="weather-query" placeholder="City name, e.g. Bloomington" />
-                <button class="btn" id="btn-find-place">Find</button>
+              <span class="key">Temperature</span>
+              <div class="segmented small">
+                <button class="seg" id="unit-c" data-unit="C">°C</button>
+                <button class="seg" id="unit-f" data-unit="F">°F</button>
               </div>
             </div>
-            <div class="row" id="weather-results-row" hidden>
-              <span class="key">Matches</span>
-              <select id="weather-results"></select>
-            </div>
+
             <div class="row">
-              <span class="key">Using</span>
-              <span id="weather-place">—</span>
+              <span class="key">Show</span>
+              <div class="checks">
+                <label class="check"><input type="checkbox" id="sensor-cpu" /><span>CPU</span></label>
+                <label class="check"><input type="checkbox" id="sensor-gpu" /><span>GPU</span></label>
+                <label class="check"><input type="checkbox" id="sensor-mem" /><span>Memory</span></label>
+                <label class="check"><input type="checkbox" id="sensor-disk" /><span>Disk</span></label>
+              </div>
             </div>
-          </div>
+          </fieldset>
 
-          <p class="hint">
-            The only outbound network request in this app, and it is off unless you
-            turn it on. It sends nothing but the coordinates you look up — no IP
-            geolocation — and refreshes every 15 minutes. Data from Open-Meteo;
-            no account or API key.
-          </p>
-        </fieldset>
+          <fieldset class="group">
+            <legend>CPU temperature</legend>
 
-        <!-- Display -->
-        <fieldset class="group">
-          <legend>Display</legend>
+            <div class="row" id="lhm-row">
+              <span class="key">Monitor</span>
+              <div class="file-row">
+                <span id="lhm-state" class="state">Checking…</span>
+                <button class="btn" id="btn-lhm-start">Start monitor</button>
+                <button class="btn ghost" id="btn-lhm-locate">Locate…</button>
+              </div>
+            </div>
 
-          <label class="row">
-            <span class="key">Brightness</span>
-            <span class="slider">
-              <input type="range" id="brightness" min="5" max="255" step="5" />
-              <output id="brightness-out">100</output>
-            </span>
-          </label>
+            <label class="row check">
+              <input type="checkbox" id="lhm-autostart" />
+              <span>Start it automatically when CPU temperature is needed</span>
+            </label>
 
-          <label class="row">
-            <span class="key">Quality</span>
-            <span class="slider">
-              <input type="range" id="quality" min="40" max="95" step="5" />
-              <output id="quality-out">80</output>
-            </span>
-          </label>
-          <label class="row">
-            <span class="key">Frame rate</span>
-            <span class="slider">
-              <input type="range" id="max-fps" min="1" max="20" step="1" />
-              <output id="max-fps-out">8</output>
-            </span>
-          </label>
+            <p class="hint" id="cpu-temp-note">
+              Reading CPU temperature needs ring-0 access, so it comes from
+              <em>LibreHardwareMonitor</em> rather than from this app — which
+              loads no driver and never runs elevated. Starting it raises a
+              Windows UAC prompt for that reason; approving it grants ring-0
+              access to LHM, not to us. Readings come back over localhost only.
+              Auto-start prompts at most <strong>once per run</strong>.
+            </p>
+          </fieldset>
 
-          <label class="row check">
-            <input type="checkbox" id="flip" />
-            <span>Rotate 180°</span>
-          </label>
-          <p class="hint">
-            Lower quality means smaller frames. If the panel flickers, lower the
-            frame rate — flicker comes from sending a new frame before the panel
-            has finished drawing the last one. Use rotate if the cooler is
-            mounted the other way up.
-          </p>
-        </fieldset>
+          <fieldset class="group">
+            <legend>Weather</legend>
 
-        <!-- Startup -->
-        <fieldset class="group">
-          <legend>Startup</legend>
-          <label class="row check">
-            <input type="checkbox" id="auto-start" />
-            <span>Start with Windows</span>
-          </label>
-          <label class="row check">
-            <input type="checkbox" id="start-min" />
-            <span>Start minimised to tray</span>
-          </label>
-          <p class="hint">
-            Only one program can drive the panel at a time. If Phanteks NexLinq
-            launches at boot it will hold the screen and this app cannot open it —
-            disable NexLinq's auto-start.
-          </p>
-        </fieldset>
+            <label class="row check">
+              <input type="checkbox" id="weather-enabled" />
+              <span>Enable weather widgets</span>
+            </label>
+
+            <div id="weather-options" hidden>
+              <div class="row">
+                <span class="key">Place</span>
+                <div class="file-row">
+                  <input type="text" id="weather-query" placeholder="City name, e.g. Bloomington" />
+                  <button class="btn" id="btn-find-place">Find</button>
+                </div>
+              </div>
+              <div class="row" id="weather-results-row" hidden>
+                <span class="key">Matches</span>
+                <select id="weather-results"></select>
+              </div>
+              <div class="row">
+                <span class="key">Using</span>
+                <span id="weather-place">—</span>
+              </div>
+            </div>
+
+            <p class="hint">
+              The only outbound network request in this app, and it is off
+              unless you turn it on. It sends nothing but the coordinates you
+              look up — no IP geolocation — and refreshes every 15 minutes.
+              Data from Open-Meteo; no account or API key.
+            </p>
+          </fieldset>
+        </div>
+
+        <!-- ============================== DISPLAY ============================ -->
+        <div class="tabpanel" data-panel="display">
+          <fieldset class="group">
+            <legend>Picture</legend>
+
+            <label class="row">
+              <span class="key">Brightness</span>
+              <span class="slider">
+                <input type="range" id="brightness" min="5" max="255" step="5" />
+                <output id="brightness-out">100</output>
+              </span>
+            </label>
+
+            <label class="row">
+              <span class="key">Quality</span>
+              <span class="slider">
+                <input type="range" id="quality" min="40" max="95" step="5" />
+                <output id="quality-out">80</output>
+              </span>
+            </label>
+
+            <label class="row">
+              <span class="key">Frame rate</span>
+              <span class="slider">
+                <input type="range" id="max-fps" min="1" max="20" step="1" />
+                <output id="max-fps-out">8</output>
+              </span>
+            </label>
+
+            <label class="row check">
+              <input type="checkbox" id="flip" />
+              <span>Rotate 180°</span>
+            </label>
+
+            <p class="hint">
+              Lower quality means smaller frames. The frame rate is a ceiling,
+              not a promise: if a frame takes longer to send than the gap you
+              asked for, the app slows down to match rather than starting a
+              transfer while the panel is still drawing — which is what makes
+              the picture flicker. Use rotate if the cooler is mounted the
+              other way up.
+            </p>
+          </fieldset>
+        </div>
+
+        <!-- ================================ RGB ============================== -->
+        <div class="tabpanel" data-panel="rgb">
+          <fieldset class="group">
+            <legend>Motherboard lighting</legend>
+
+            <div class="row">
+              <span class="key">Controller</span>
+              <span id="rgb-state" class="state">Looking…</span>
+            </div>
+
+            <div id="rgb-controls" hidden>
+              <label class="row">
+                <span class="key">Colour</span>
+                <span class="slider">
+                  <input type="color" id="rgb-colour" value="#35e0d0" />
+                  <output id="rgb-colour-out">#35e0d0</output>
+                </span>
+              </label>
+
+              <label class="row">
+                <span class="key">Apply to</span>
+                <select id="rgb-zone">
+                  <option value="all">All zones</option>
+                </select>
+              </label>
+
+              <div class="row">
+                <span class="key">&nbsp;</span>
+                <div class="file-row">
+                  <button class="btn" id="btn-rgb-apply">Apply</button>
+                  <button class="btn ghost" id="btn-rgb-refresh">Re-read</button>
+                </div>
+              </div>
+
+              <div class="row">
+                <span class="key">Zones</span>
+                <div class="zones" id="rgb-zones"></div>
+              </div>
+            </div>
+
+            <div id="rgb-blocked" class="notice" hidden></div>
+
+            <p class="hint">
+              Your board exposes its LED controller as a plain USB HID device,
+              so this needs <strong>no kernel driver and no admin rights</strong> —
+              the same access this app already uses for the panel. Nothing is
+              written to the controller's flash, so changes are volatile and a
+              reboot restores whatever the firmware holds.
+            </p>
+          </fieldset>
+        </div>
+
+        <!-- ================================ APP ============================== -->
+        <div class="tabpanel" data-panel="app">
+          <fieldset class="group">
+            <legend>Saved looks</legend>
+
+            <div class="row">
+              <span class="key">Preset</span>
+              <div class="file-row">
+                <select id="preset-select"></select>
+                <button class="btn" id="btn-preset-apply">Load</button>
+                <button class="btn danger" id="btn-preset-delete">Delete</button>
+              </div>
+            </div>
+
+            <div class="row">
+              <span class="key">Save as</span>
+              <div class="file-row">
+                <input type="text" id="preset-name" placeholder="Name this look" maxlength="40" />
+                <button class="btn" id="btn-preset-save">Save</button>
+              </div>
+            </div>
+
+            <p class="hint">
+              Saves the look — theme or media, widgets, units, brightness,
+              quality and frame rate. Startup options are left alone, so
+              loading a preset never changes whether the app starts with
+              Windows. Saving under an existing name replaces it.
+            </p>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend>Startup</legend>
+            <label class="row check">
+              <input type="checkbox" id="auto-start" />
+              <span>Start with Windows</span>
+            </label>
+            <label class="row check">
+              <input type="checkbox" id="start-min" />
+              <span>Start minimised to tray</span>
+            </label>
+            <p class="hint">
+              Only one program can drive the panel at a time. If Phanteks
+              NexLinq launches at boot it will hold the screen and this app
+              cannot open it — disable NexLinq's auto-start.
+            </p>
+          </fieldset>
+        </div>
       </section>
     </main>
 
     <footer class="footer">
-      <button class="btn" id="btn-refresh">Refresh panel</button>
       <button class="btn ghost" id="btn-tray">Minimise to tray</button>
       <button class="btn danger" id="btn-quit">Quit</button>
     </footer>

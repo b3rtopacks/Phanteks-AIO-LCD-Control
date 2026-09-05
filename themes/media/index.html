@@ -152,7 +152,22 @@
         line-height: 1;
       }
       .wdial-read .wnum { font-size: calc(38px * var(--s, 1)); }
-      .wdial-read .wunit { font-size: calc(16px * var(--s, 1)); margin-left: 2px; }
+
+      /*
+       * The unit takes no horizontal space, so the NUMBER is centred in the
+       * ring rather than the number-plus-unit pair. Otherwise "62 °C" centres
+       * as a block and the 62 sits visibly left of the middle, which reads as
+       * a misaligned gauge. Sitting it high, superscript style, keeps it clear
+       * of the digits it hangs off.
+       */
+      .wdial-read .wunit {
+        width: 0;
+        overflow: visible;
+        white-space: nowrap;
+        align-self: center;
+        margin: 0 0 calc(18px * var(--s, 1)) 2px;
+        font-size: calc(15px * var(--s, 1));
+      }
     </style>
   </head>
   <body>
