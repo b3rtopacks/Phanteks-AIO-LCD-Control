@@ -35,7 +35,7 @@ contextBridge.exposeInMainWorld('control', {
   refreshPanel: async () => ({ ok: true }),
   clearVideoCache: async () => ({ ok: true, removed: 2, bytes: 0 }),
   rgbRead: async () => ({
-    available: true, product: 'MYSTIC LIGHT',
+    available: true, product: 'MYSTIC LIGHT', pawnIo: true,
     zones: Array.from({ length: 15 }, (_, i) => ({ index: i, mode: 1, speed: 20, colour: '#ff0000' })),
   }),
   rgbApply: async () => ({ ok: false, rejected: true, error: 'ignored' }),

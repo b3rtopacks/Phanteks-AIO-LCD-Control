@@ -18,12 +18,20 @@
  *       ff ff ff ff | 01 | rr gg bb 00 | rr gg bb 00 | ff ff ff ff | 03 | 14 | 1e
  *        (unknown)  |mode|  colour 1   |  colour 2   |  (unknown)  | ?  |speed| ?
  *
- * WRITES ARE CURRENTLY REFUSED BY THE CONTROLLER. Writing the same report id
- * back with only colour bytes changed is accepted by the driver and silently
+ * WRITES ARE REFUSED WHILE PawnIO IS LOADED. Writing the same report id back
+ * with only colour bytes changed is accepted by the driver and silently
  * discarded - the read-back is unchanged. Tried at both the returned length
- * (302) and the declared length (761). MSI Center cannot change the lighting
- * either, so this is the controller refusing software control generally rather
- * than anything specific to this app.
+ * (302) and the declared length (761).
+ *
+ * The cause was confirmed by the user's own timeline: MSI Center controlled
+ * this lighting fine until PawnIO - the ring-0 driver LibreHardwareMonitor
+ * installs for CPU temperature - was installed during this project. Two kernel
+ * drivers arbitrating the same hardware (PawnIO and MSI's own MsIo) is what
+ * makes the writes vanish, and it hits MSI Center and this app equally.
+ *
+ * A caution for whoever reads this next: "our independent write failed too"
+ * looked like evidence the app was not responsible. It is not. A shared cause
+ * breaks both paths identically, which is exactly what was happening.
  *
  * So: reads are real, writes are attempted honestly and their failure is
  * reported rather than hidden. apply() tells the caller whether the controller
@@ -32,6 +40,7 @@
  */
 
 const HID = require('node-hid');
+const { execFileSync } = require('child_process');
 
 const VENDOR_ID = 0x0db0;
 const PRODUCT_ID = 0x0076;
@@ -51,6 +60,35 @@ function findDevice() {
   return HID.devices().find(
     (d) => d.vendorId === VENDOR_ID && d.productId === PRODUCT_ID
   ) || null;
+}
+
+/**
+ * Is PawnIO resident?
+ *
+ * PawnIO is the ring-0 driver LibreHardwareMonitor installs to read CPU
+ * temperature. While it is loaded, this board's lighting controller accepts
+ * writes and discards them - MSI Center included. Confirmed on this machine:
+ * lighting worked before PawnIO was installed and stopped afterwards.
+ *
+ * Worth surfacing BEFORE a write rather than after a failure, so the state is
+ * something the user can see rather than something they have to remember.
+ *
+ * `sc query` needs no elevation (unlike `sc stop`, which is why the driver
+ * cannot simply be unloaded from here). Any failure means "cannot tell", which
+ * is reported as unknown rather than guessed either way.
+ */
+function pawnIoLoaded() {
+  if (process.platform !== 'win32') return false;
+  try {
+    const out = execFileSync('sc.exe', ['query', 'PawnIO'], {
+      encoding: 'utf8',
+      timeout: 3000,
+      windowsHide: true,
+    });
+    return /STATE\s+:\s+\d+\s+RUNNING/i.test(out);
+  } catch {
+    return null; // not present, or not answerable - do not claim either way
+  }
 }
 
 /** Split a config report into per-zone views. */
@@ -109,7 +147,13 @@ class MysticLight {
         speed: z.speed,
         colour: toHex(z.colour1),
       }));
-      return { available: true, product: this.info.product, zones, raw: buf.toString('hex') };
+      return {
+        available: true,
+        product: this.info.product,
+        zones,
+        pawnIo: pawnIoLoaded(),
+        raw: buf.toString('hex'),
+      };
     } catch (err) {
       return { available: false, error: err.message.split('\n')[0] };
     } finally {
@@ -179,4 +223,6 @@ class MysticLight {
   }
 }
 
-module.exports = { MysticLight, findDevice, parseZones, parseHex, toHex, VENDOR_ID, PRODUCT_ID };
+module.exports = {
+  MysticLight, findDevice, parseZones, parseHex, toHex, pawnIoLoaded, VENDOR_ID, PRODUCT_ID,
+};

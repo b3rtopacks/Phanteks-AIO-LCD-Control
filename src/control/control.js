@@ -633,6 +633,28 @@ function wireTabs() {
  * Shown in the UI rather than buried in a log, because every one of these is
  * a physical action only the user can take.
  */
+/**
+ * Shown as soon as the tab opens, when PawnIO is resident.
+ *
+ * The lighting itself is stored in the controller, so this is a workflow note
+ * rather than a fault: set the colours once with the driver unloaded and they
+ * persist, including across reboots with it loaded again.
+ */
+const RGB_PAWNIO_WARNING = `
+  <strong>PawnIO is loaded — lighting changes will be ignored.</strong>
+  That is the ring-0 driver LibreHardwareMonitor uses for CPU temperature, and
+  while it is resident this board drops lighting writes from any program, MSI
+  Center included.
+  <ol>
+    <li>Exit LibreHardwareMonitor, untick its auto-start on the
+        <strong>Readouts</strong> tab, and <strong>reboot</strong> — PawnIO is
+        demand-loaded and stays resident until you do.</li>
+    <li>Set the colours you want, here or in MSI Center.</li>
+    <li>Turn CPU temperature back on whenever you like. <strong>The colours
+        stay</strong> — they live in the controller, not in software.</li>
+  </ol>
+`;
+
 const RGB_BLOCKED_HELP = `
   <strong>The controller accepted the change and ignored it.</strong>
   MSI Center cannot change the lighting either, so this is the controller
@@ -680,6 +702,19 @@ async function refreshRgb() {
   state.textContent = `${info.product} · ${info.zones.length} zones`;
   state.className = 'state ok';
   controls.hidden = false;
+
+  /*
+   * Say up front when writes cannot land, rather than after a failed Apply.
+   * PawnIO being resident is the known cause on this machine, and it is
+   * checkable without elevation - so there is no reason to make the user
+   * discover it by pressing a button that will not work.
+   */
+  if (info.pawnIo === true) {
+    blocked.innerHTML = RGB_PAWNIO_WARNING;
+    blocked.hidden = false;
+  } else {
+    blocked.hidden = true;
+  }
 
   // Zone picker, plus swatches showing what each zone currently holds.
   const select = el('rgb-zone');
