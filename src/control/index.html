@@ -108,10 +108,27 @@
                 <div class="checks" id="widget-list"></div>
               </div>
               <label class="row">
+                <span class="key">Style</span>
+                <select id="overlay-style">
+                  <option value="tiles">Text tiles</option>
+                  <option value="ring">Full circle</option>
+                  <option value="arc">Three-quarter meter</option>
+                </select>
+              </label>
+              <label class="row">
                 <span class="key">Position</span>
                 <select id="overlay-position">
                   <option value="bottom">Bottom</option>
+                  <option value="middle">Middle</option>
                   <option value="top">Top</option>
+                </select>
+              </label>
+              <label class="row">
+                <span class="key">Align</span>
+                <select id="overlay-align">
+                  <option value="left">Left</option>
+                  <option value="center">Center</option>
+                  <option value="right">Right</option>
                 </select>
               </label>
               <label class="row">
@@ -122,6 +139,11 @@
                   <option value="large">Large</option>
                 </select>
               </label>
+              <p class="hint">
+                Circle and meter styles need a percentage to sweep, so they
+                apply to sensor readouts only — a clock or date has nothing to
+                fill and stays as text.
+              </p>
             </div>
 
             <p class="hint">

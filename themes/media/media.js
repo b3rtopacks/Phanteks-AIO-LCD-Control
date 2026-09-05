@@ -90,14 +90,17 @@ Panel.onData((data) => {
   overlay.hidden = cfg.enabled !== true;
   if (overlay.hidden) return;
 
-  // Position and size are plain classes so the CSS stays declarative.
-  overlay.className =
-    'overlay ' + (cfg.position === 'top' ? 'top' : 'bottom') + ' ' + (cfg.size || 'medium');
+  // Placement and size are plain classes so the CSS stays declarative.
+  const position = ['top', 'middle', 'bottom'].includes(cfg.position) ? cfg.position : 'bottom';
+  const align = ['left', 'center', 'right'].includes(cfg.align) ? cfg.align : 'left';
+  const style = ['tiles', 'ring', 'arc'].includes(cfg.style) ? cfg.style : 'tiles';
+
+  overlay.className = `overlay ${position} ${align} ${style} ${cfg.size || 'medium'}`;
 
   // Sensor-backed widgets need a reading; clock and date do not.
   const ids = data.sensors
     ? cfg.widgets || []
     : (cfg.widgets || []).filter((id) => id === 'clock' || id === 'date');
 
-  Panel.renderWidgetBar(overlay, ids, data);
+  Panel.renderWidgetBar(overlay, ids, data, style);
 });

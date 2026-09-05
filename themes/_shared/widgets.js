@@ -128,7 +128,7 @@
    * A widget whose source is missing returns null from build() and is simply
    * skipped, so an absent GPU leaves a tidy row rather than a gap.
    */
-  function renderWidgetBar(container, ids, data) {
+  function renderWidgetBar(container, ids, data, style = 'tiles') {
     if (!container || !window.WidgetDefs) return;
 
     const tiles = [];
@@ -144,10 +144,15 @@
       }
       if (!out) continue;
 
+      const hasLevel = out.level != null && Number.isFinite(out.level);
+      // A dial needs something to sweep. A clock has no percentage, so it stays
+      // text even in gauge mode rather than drawing an empty or fake ring.
+      const dial = (style === 'ring' || style === 'arc') && hasLevel;
+
       const tile = document.createElement('div');
-      tile.className = 'wtile';
-      if (out.wide) tile.classList.add('wide');
-      if (out.level != null && Number.isFinite(out.level)) {
+      tile.className = dial ? `wtile wdial-tile ${style}` : 'wtile';
+      if (out.wide && !dial) tile.classList.add('wide');
+      if (hasLevel) {
         if (out.hot != null && out.level >= out.hot) tile.classList.add('hot');
         else if (out.warn != null && out.level >= out.warn) tile.classList.add('warn');
       }
@@ -157,15 +162,27 @@
       const labelText = out.label === undefined ? def.label : out.label;
       head.innerHTML = `${icon(def.icon)}<span>${labelText}</span>`;
 
-      const val = document.createElement('div');
-      val.className = 'wval';
-      val.innerHTML =
-        `<span class="wnum">${out.value}</span>` +
-        (out.unit ? `<span class="wunit">${out.unit}</span>` : '');
+      if (dial) {
+        const gauge = document.createElement('div');
+        gauge.className = 'wdial';
+        gauge.style.setProperty('--pct', String(Math.max(0, Math.min(100, out.level))));
+        gauge.innerHTML =
+          '<span class="wdial-arc"></span>' +
+          `<span class="wdial-read"><span class="wnum">${out.value}</span>` +
+          (out.unit ? `<span class="wunit">${out.unit}</span>` : '') +
+          '</span>';
+        // Label under the dial: the number lives inside the ring.
+        tile.append(gauge, head);
+      } else {
+        const val = document.createElement('div');
+        val.className = 'wval';
+        val.innerHTML =
+          `<span class="wnum">${out.value}</span>` +
+          (out.unit ? `<span class="wunit">${out.unit}</span>` : '');
+        tile.append(head, val);
+      }
 
-      tile.append(head, val);
-
-      if (out.sub) {
+      if (out.sub && !dial) {
         const sub = document.createElement('div');
         sub.className = 'wsub';
         sub.textContent = out.sub;

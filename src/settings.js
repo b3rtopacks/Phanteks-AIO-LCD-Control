@@ -52,8 +52,18 @@ const DEFAULTS = {
    */
   overlay: {
     enabled: false,
-    position: 'bottom', // top | bottom
+    position: 'bottom', // top | middle | bottom
+    /** Horizontal placement within the row. */
+    align: 'left', // left | center | right
     size: 'medium', // small | medium | large
+    /**
+     * How each readout is drawn.
+     *
+     * 'ring' and 'arc' need a 0-100 level, which only sensor widgets have -
+     * a clock has no percentage to sweep. Those fall back to text so mixing
+     * them in a row still works.
+     */
+    style: 'tiles', // tiles | ring | arc
     widgets: ['clock', 'cpuTemp', 'gpuTemp', 'ram'],
   },
 

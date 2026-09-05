@@ -76,6 +76,8 @@ function renderWidgetPicker() {
   el('overlay-enabled').checked = overlay.enabled === true;
   el('overlay-options').hidden = overlay.enabled !== true;
   el('overlay-position').value = overlay.position || 'bottom';
+  el('overlay-align').value = overlay.align || 'left';
+  el('overlay-style').value = overlay.style || 'tiles';
   el('overlay-size').value = overlay.size || 'medium';
 
   const chosen = new Set(overlay.widgets || []);
@@ -373,6 +375,12 @@ function wire() {
   );
   el('overlay-position').addEventListener('change', (e) =>
     patch({ overlay: { ...settings.overlay, position: e.target.value } })
+  );
+  el('overlay-align').addEventListener('change', (e) =>
+    patch({ overlay: { ...settings.overlay, align: e.target.value } })
+  );
+  el('overlay-style').addEventListener('change', (e) =>
+    patch({ overlay: { ...settings.overlay, style: e.target.value } })
   );
   el('overlay-size').addEventListener('change', (e) =>
     patch({ overlay: { ...settings.overlay, size: e.target.value } })
