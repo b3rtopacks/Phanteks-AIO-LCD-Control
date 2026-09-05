@@ -219,3 +219,16 @@ input[type="text"][readonly] { color: var(--muted); }
   background: var(--panel);
   flex-shrink: 0;
 }
+
+/* A widget that is ticked but has no data source, and the reason why. */
+.check.inactive > span { color: var(--muted); }
+.check .why {
+  display: block;
+  font-size: 11px;
+  font-style: normal;
+  color: var(--warn);
+  letter-spacing: 0.2px;
+}
+
+/* The frame rate is being held below the slider to stop flicker. */
+.info dd.capped { color: var(--warn); }

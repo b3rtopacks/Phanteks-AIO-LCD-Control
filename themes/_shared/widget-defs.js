@@ -59,6 +59,7 @@
     },
     {
       id: 'cpuTemp',
+      requires: 'lhm',
       label: 'CPU temperature',
       icon: 'cpu',
       build: ({ sensors, settings }) => {
@@ -89,6 +90,7 @@
     },
     {
       id: 'gpuTemp',
+      requires: 'gpu',
       label: 'GPU temperature',
       icon: 'gpu',
       build: ({ sensors, settings }) => {
@@ -106,6 +108,7 @@
     },
     {
       id: 'gpuLoad',
+      requires: 'gpu',
       label: 'GPU load',
       icon: 'gpu',
       build: ({ sensors }) => {
@@ -122,6 +125,7 @@
     },
     {
       id: 'gpuPower',
+      requires: 'gpu',
       label: 'GPU power',
       icon: 'power',
       build: ({ sensors }) => {
@@ -167,6 +171,7 @@
     /* ---- weather: present only when enabled and a place is set ---- */
     {
       id: 'weather',
+      requires: 'weather',
       label: 'Weather',
       icon: 'thermometer',
       build: ({ sensors, settings }) => {
@@ -183,6 +188,7 @@
     },
     {
       id: 'weatherFeels',
+      requires: 'weather',
       label: 'Weather — feels like',
       icon: 'thermometer',
       build: ({ sensors, settings }) => {
@@ -194,6 +200,7 @@
     },
     {
       id: 'humidity',
+      requires: 'weather',
       label: 'Humidity',
       icon: 'thermometer',
       build: ({ sensors }) => {
@@ -204,6 +211,7 @@
     },
     {
       id: 'wind',
+      requires: 'weather',
       label: 'Wind',
       icon: 'power',
       build: ({ sensors }) => {
@@ -214,6 +222,7 @@
     },
     {
       id: 'location',
+      requires: 'weather',
       label: 'Location',
       icon: 'location',
       build: ({ sensors }) => {
@@ -231,6 +240,6 @@
     all: WIDGETS,
     get: (id) => byId.get(id),
     /** Catalogue for the settings UI: id and label only. */
-    list: () => WIDGETS.map((w) => ({ id: w.id, label: w.label, icon: w.icon })),
+    list: () => WIDGETS.map((w) => ({ id: w.id, label: w.label, icon: w.icon, requires: w.requires || null })),
   };
 })();

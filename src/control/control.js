@@ -11,6 +11,8 @@
 
 const el = (id) => document.getElementById(id);
 let settings = null;
+/** Last status from the main process; the widget list annotates itself from it. */
+let lastStatus = null;
 
 /* ---------- rendering ---------- */
 
@@ -99,6 +101,21 @@ function renderWidgetPicker() {
 
       const text = document.createElement('span');
       text.textContent = w.label;
+
+      /*
+       * A widget whose source is missing draws nothing - build() returns null
+       * and renderWidgetBar skips it, which keeps the row tidy but is baffling
+       * from this side: you tick Weather, and nothing appears on the panel.
+       * So say why, here, next to the box.
+       */
+      const why = unmetRequirement(w.requires);
+      if (why) {
+        label.classList.add('inactive');
+        const note = document.createElement('em');
+        note.className = 'why';
+        note.textContent = why;
+        text.append(note);
+      }
 
       label.append(box, text);
       return label;
@@ -205,6 +222,35 @@ async function findPlace() {
 async function patch(update) {
   settings = await window.control.updateSettings(update);
   render();
+}
+
+/**
+ * Why a widget would draw nothing right now, or null if it is fine.
+ *
+ * Kept in terms of what the user can DO about it, not what is technically
+ * absent: "turn on Weather below" is actionable, "no weather data" is not.
+ */
+function unmetRequirement(requires) {
+  if (!requires) return null;
+
+  if (requires === 'weather') {
+    if (!settings.weather || !settings.weather.enabled) return 'needs Weather switched on';
+    if (settings.weather.latitude == null) return 'needs a place';
+    return null;
+  }
+
+  if (requires === 'lhm') {
+    return lastStatus && lastStatus.lhmAvailable ? null : 'needs the hardware monitor';
+  }
+
+  if (requires === 'gpu') {
+    // Only claim this once the main process has actually reported, so it does
+    // not accuse a perfectly good GPU during the first second after launch.
+    if (!lastStatus || lastStatus.hasGpu == null) return null;
+    return lastStatus.hasGpu ? null : 'no GPU detected';
+  }
+
+  return null;
 }
 
 /* ---------- LibreHardwareMonitor ---------- */
@@ -387,6 +433,25 @@ function wire() {
     patch({ startMinimised: e.target.checked })
   );
 
+  /*
+   * Force the current content back onto the panel, reopening the device first
+   * if it is missing. Confirmation is the button reporting back, because the
+   * panel cannot tell us what it is displaying - only that a transfer was
+   * acknowledged, which is what "Sent" here means.
+   */
+  el('btn-refresh').addEventListener('click', async () => {
+    const button = el('btn-refresh');
+    const original = 'Refresh panel';
+    button.disabled = true;
+    button.textContent = 'Sending…';
+    const result = await window.control.refreshPanel();
+    button.textContent = result && result.ok ? 'Sent ✓' : 'Panel unavailable';
+    setTimeout(() => {
+      button.textContent = original;
+      button.disabled = false;
+    }, 1800);
+  });
+
   el('btn-tray').addEventListener('click', () => window.control.minimiseToTray());
   el('btn-quit').addEventListener('click', () => window.control.quit());
 }
@@ -394,6 +459,20 @@ function wire() {
 /* ---------- live status and preview ---------- */
 
 window.control.onStatus((status) => {
+  /*
+   * The widget list annotates itself from live state (is the monitor running,
+   * is there a GPU), so it has to be rebuilt when those change - but ONLY when
+   * they change. Re-rendering the settings pane once a second would fight with
+   * whatever the user is typing.
+   */
+  const previous = lastStatus;
+  lastStatus = status;
+  const relevantChanged =
+    !previous ||
+    previous.lhmAvailable !== status.lhmAvailable ||
+    previous.hasGpu !== status.hasGpu;
+  if (relevantChanged && settings) render();
+
   const dot = el('status-dot');
   dot.classList.toggle('ok', status.connected && !status.error);
   dot.classList.toggle('err', !!status.error);
@@ -435,8 +514,25 @@ window.control.onStatus((status) => {
   // every 1012 bytes is one acknowledged USB packet. Showing the ceiling makes
   // the quality/smoothness trade-off concrete instead of guesswork.
   const ms = Number(status.frameMs);
-  el('info-headroom').textContent =
-    status.connected && ms > 0 ? `up to ${Math.floor(1000 / ms)} fps at this size` : '—';
+  /*
+   * Say when the requested rate is not the rate being used.
+   *
+   * Asking for more frames than the panel can absorb is the cause of flicker,
+   * and the app now floors the gap at the measured frame time rather than
+   * obeying blindly. That silent correction would be confusing without saying
+   * so - the slider would read 8 while the panel ran at 5.
+   */
+  const capped =
+    status.connected &&
+    Number(status.effectiveFps) > 0 &&
+    Number(status.effectiveFps) < status.requestedFps - 0.3;
+
+  el('info-headroom').textContent = !status.connected || !(ms > 0)
+    ? '—'
+    : capped
+      ? `${status.effectiveFps} fps — capped to stop flicker`
+      : `up to ${Math.floor(1000 / ms)} fps at this size`;
+  el('info-headroom').classList.toggle('capped', !!capped);
 });
 
 // Frames arrive at the panel's native 1480x720, so they draw straight in.

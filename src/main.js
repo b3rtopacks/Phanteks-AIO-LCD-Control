@@ -257,12 +257,15 @@ async function reopenDevice(reason, { reload = true } = {}) {
     lastDeviceErrorLogged = null;
     announcedRetrying = false;
     lastFrameOkAt = Date.now(); // give it a fresh stall window
+    setPainting(true);
     // Skipped at startup, where the offscreen window does not exist yet and
     // creating it loads the content anyway.
     if (reload) loadContent();
     logToFile(`device opened (${reason})`);
     return true;
   } catch (err) {
+    // Nothing to send to: stop rendering until the panel comes back.
+    setPainting(false);
     deviceError = explainDeviceError(err.message.split('\n')[0]);
     if (deviceError !== lastDeviceErrorLogged) {
       lastDeviceErrorLogged = deviceError;
@@ -364,6 +367,55 @@ function normalise(image) {
  */
 let lastSendStartedAt = 0;
 
+/**
+ * How long to leave between the START of one frame and the next.
+ *
+ * The requested rate is a ceiling, not a promise. A frame that takes 160ms to
+ * transfer cannot be sent 8 times a second, and asking anyway is precisely
+ * what makes the picture flicker: the next transfer begins while the panel is
+ * still compositing the last one. So the gap is also floored at the time the
+ * last frame actually took, plus a margin for the panel's own redraw.
+ *
+ * Self-tuning, and it only ever slows things down - a small frame on a quiet
+ * theme still runs at the requested rate.
+ */
+const PANEL_REDRAW_MARGIN = 1.25;
+
+function sendPeriodMs() {
+  const requested = 1000 / Math.max(1, settings.values.maxFps);
+  const achievable = lastFrameMs * PANEL_REDRAW_MARGIN;
+  return Math.max(requested, achievable);
+}
+
+/** What the pacing above actually works out to, for the UI. */
+function effectiveFps() {
+  const period = sendPeriodMs();
+  return period > 0 ? 1000 / period : 0;
+}
+
+/**
+ * Painting a panel that is not there is pure waste.
+ *
+ * Every paint hands the main process a 1480x720x4 bitmap - 4.3MB - and when
+ * the device is missing onPaint drops it immediately, so there is no transfer
+ * to provide backpressure. Frames were being allocated and thrown away at the
+ * full paint rate: main-process RSS climbed from 98MB to 323MB in the five
+ * minutes the panel was held by NexLinq, with fps=0.0 the whole time.
+ */
+function setPainting(active) {
+  if (!offscreen || offscreen.isDestroyed()) return;
+  try {
+    if (active) {
+      offscreen.webContents.startPainting();
+      offscreen.webContents.setFrameRate(paintRateFor(settings.values.maxFps));
+    } else {
+      offscreen.webContents.stopPainting();
+    }
+  } catch {
+    // Not worth failing over; the worst case is the churn this avoids.
+  }
+}
+
 async function onPaint(_event, _dirty, image) {
   if (nativeVideoActive || sending || !display) {
     droppedThisWindow++;
@@ -374,8 +426,7 @@ async function onPaint(_event, _dirty, image) {
   // starting the next transfer before it has finished is what makes the picture
   // flicker. Paints that arrive too soon are dropped, not queued, so the panel
   // always gets the newest frame rather than trailing a backlog.
-  const period = 1000 / Math.max(1, settings.values.maxFps);
-  if (Date.now() - lastSendStartedAt < period) {
+  if (Date.now() - lastSendStartedAt < sendPeriodMs()) {
     droppedThisWindow++;
     return;
   }
@@ -637,6 +688,10 @@ function createOffscreen() {
     if (lastReading) offscreen.webContents.send('sensors', lastReading);
   });
 
+  // A window created while the panel is missing must not start painting into
+  // the void - the startup open may already have failed before we got here.
+  setPainting(!!display);
+
   loadContent();
 }
 
@@ -738,6 +793,11 @@ function broadcastStatus() {
     videoStatus,
     videoError,
     lhmAvailable: lastReading ? lastReading.lhmAvailable === true : false,
+    // What the pacing works out to, vs what was asked for. They differ when a
+    // frame takes longer than the requested period - which is the flicker case.
+    effectiveFps: effectiveFps().toFixed(1),
+    hasGpu: lastReading ? !!lastReading.gpu : null,
+    requestedFps: settings.values.maxFps,
     lhmState: lhmLauncher ? lhmLauncher.state : 'idle',
     lhmFound: lhmLauncher ? !!lhmLauncher.find(settings.values.lhm.path) : false,
     nativeVideo: nativeVideoActive,
@@ -883,6 +943,31 @@ function registerIpc() {
     settings.update({ lhm: { ...settings.values.lhm, path: valid } });
     broadcastStatus();
     return { ok: true, path: valid };
+  });
+
+  /*
+   * Force the current content back onto the panel.
+   *
+   * Useful when the panel is showing something stale - it was holding another
+   * app's picture, a transfer was interrupted, or the layout never committed.
+   * Reopening the device is deliberately included: it is the difference
+   * between "resend" and "make the screen right", and it is what the user
+   * actually wants from a button like this.
+   */
+  ipcMain.handle('panel:refresh', async () => {
+    if (!display) {
+      const ok = await reopenDevice('manual refresh');
+      broadcastStatus();
+      return { ok, reason: ok ? null : deviceError };
+    }
+    try {
+      // The layout commits a frame, so forcing a re-select guarantees the next
+      // frame is actually shown rather than transferred and ignored.
+      display.invalidateLayout();
+    } catch { /* not fatal */ }
+    lastSendStartedAt = 0; // let the next paint through immediately
+    loadContent();
+    return { ok: true };
   });
 
   ipcMain.handle('presets:save', (_event, name) => settings.savePreset(name));

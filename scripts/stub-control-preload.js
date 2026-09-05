@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('control', {
   startLhm: async () => ({ ok: true }),
   locateLhm: async () => ({ ok: false, reason: 'cancelled' }),
   pickMedia: async () => null,
+  refreshPanel: async () => ({ ok: true }),
   onStatus(callback) {
     setTimeout(
       () =>
@@ -47,6 +48,9 @@ contextBridge.exposeInMainWorld('control', {
           lhmAvailable: false,
           lhmState: 'idle',
           lhmFound: true,
+          effectiveFps: '5.0',
+          requestedFps: 8,
+          hasGpu: true,
         }),
       60
     );

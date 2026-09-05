@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld('control', {
   startLhm: () => ipcRenderer.invoke('lhm:start'),
   locateLhm: () => ipcRenderer.invoke('lhm:locate'),
 
+  /** Re-send the current content, reopening the panel first if it is missing. */
+  refreshPanel: () => ipcRenderer.invoke('panel:refresh'),
+
   /** Live status: fps, frame size, device identity, errors. */
   onStatus(callback) {
     const handler = (_event, status) => callback(status);
