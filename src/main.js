@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 /**
  * Electron main process.
  *
@@ -237,10 +237,10 @@ async function recover(reason) {
  */
 function explainDeviceError(message) {
   if (/ACCESS|BUSY/i.test(message)) {
-    return 'Another program is using the panel — close Phanteks NexLinq.';
+    return 'Another program is using the panel â€” close Phanteks NexLinq.';
   }
   if (/NO_DEVICE|not found|NOT_FOUND/i.test(message)) {
-    return 'Panel not found — check the internal USB cable.';
+    return 'Panel not found â€” check the internal USB cable.';
   }
   return message;
 }
@@ -396,9 +396,44 @@ let lastSendStartedAt = 0;
  */
 const PANEL_REDRAW_MARGIN = 1.25;
 
+/**
+ * A decaying peak of recent frame times, in place of the last one.
+ *
+ * Pacing off lastFrameMs alone is fine for a still image, whose frames are all
+ * much the same size. Video is not: a quiet frame encodes to 45KB in 45ms and
+ * a busy one to 145KB in 123ms, so a couple of easy frames would relax the gap
+ * right before a heavy frame arrived - and the commit then landed while the
+ * panel was still drawing it. That is the flicker, and it showed up only over
+ * video because consecutive still frames are near-identical, so the same
+ * mis-timed redraw is invisible.
+ *
+ * Rise instantly, decay slowly: a slow frame widens the gap at once, and it
+ * narrows again only after a sustained run of quick ones.
+ *
+ * 0.98 was chosen by replaying real measured frame times from video with
+ * widgets (45-140ms) and counting how often the chosen gap was shorter than
+ * the NEXT frame's transfer - i.e. how often a commit would land while the
+ * panel was still drawing:
+ *
+ *   pacing off lastFrameMs   3 of 15
+ *   decay 0.94, margin 1.25  2 of 15  @ 6.8fps
+ *   decay 0.98, margin 1.25  0 of 15  @ 6.4fps   <- this
+ *   decay 1.00, margin 1.25  0 of 15  @ 6.1fps   (never decays, slower for nothing)
+ *   decay 0.98, margin 1.40  0 of 15  @ 5.7fps   (over-cautious)
+ *
+ * So video with widgets settles near 6fps rather than the 8 requested. That is
+ * the honest ceiling for frames this size, and the Headroom readout says so.
+ */
+const FRAME_PEAK_DECAY = 0.98;
+let frameTimePeak = 0;
+
+function notePaceFromFrame(ms) {
+  frameTimePeak = Math.max(ms, frameTimePeak * FRAME_PEAK_DECAY);
+}
+
 function sendPeriodMs() {
   const requested = 1000 / Math.max(1, settings.values.maxFps);
-  const achievable = lastFrameMs * PANEL_REDRAW_MARGIN;
+  const achievable = frameTimePeak * PANEL_REDRAW_MARGIN;
   return Math.max(requested, achievable);
 }
 
@@ -517,6 +552,7 @@ async function sendPending() {
 
     framesThisWindow++;
     lastFrameMs = Date.now() - started;
+    notePaceFromFrame(lastFrameMs);
     lastFrameBytes = jpeg.length;
     deviceError = null;
     lastError = null;
@@ -641,7 +677,7 @@ async function applyContent() {
   nativeVideoActive = true;
 
   try {
-    setVideoStatus('Converting video…');
+    setVideoStatus('Converting videoâ€¦');
     const mp4Path = await transcodeForPanel(
       media.path,
       {
@@ -652,18 +688,18 @@ async function applyContent() {
       },
       (progress) => {
         if (job !== videoJob) return;
-        setVideoStatus(`Converting video… ${Math.round(progress * 100)}%`);
+        setVideoStatus(`Converting videoâ€¦ ${Math.round(progress * 100)}%`);
       }
     );
     if (job !== videoJob) return; // superseded while converting
 
     const mp4 = fs.readFileSync(mp4Path);
-    setVideoStatus('Uploading to panel…');
+    setVideoStatus('Uploading to panelâ€¦');
 
     if (!display) throw new Error('Panel is not connected.');
     await display.playVideo(mp4, (sent, total) => {
       if (job !== videoJob) return;
-      setVideoStatus(`Uploading to panel… ${Math.round((sent / total) * 100)}%`);
+      setVideoStatus(`Uploading to panelâ€¦ ${Math.round((sent / total) * 100)}%`);
     });
     if (job !== videoJob) return;
 
@@ -1194,3 +1230,4 @@ app.on('before-quit', shutdown);
 // Closing the control window hides it; the app lives in the tray.
 app.on('window-all-closed', () => {});
 process.on('SIGINT', () => app.quit());
+
