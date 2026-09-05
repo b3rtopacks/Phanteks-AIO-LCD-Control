@@ -11,9 +11,10 @@
  * Animation needs no special handling - Chromium repaints as a GIF or video
  * advances, and each paint is a frame.
  *
- * Frame pacing is driven by the panel, not a timer. A transfer takes tens of
- * milliseconds, so paints arriving mid-send are dropped rather than queued: the
- * panel always shows the newest frame instead of trailing a backlog.
+ * Frame pacing is driven by the panel. A transfer takes tens of milliseconds,
+ * and the newest paint is HELD until the panel is ready for it - never queued
+ * behind older ones, and never thrown away for arriving early. The panel
+ * always shows the newest frame instead of trailing a backlog.
  */
 
 const path = require('path');
@@ -410,26 +411,70 @@ function setPainting(active) {
       offscreen.webContents.setFrameRate(paintRateFor(settings.values.maxFps));
     } else {
       offscreen.webContents.stopPainting();
+      clearPending(); // nothing to send it to, and holding a bitmap is waste
     }
   } catch {
     // Not worth failing over; the worst case is the churn this avoids.
   }
 }
 
-async function onPaint(_event, _dirty, image) {
-  if (nativeVideoActive || sending || !display) {
-    droppedThisWindow++;
-    return;
-  }
+/**
+ * The newest painted frame, waiting for its turn. At most one.
+ *
+ * Paints used to be DROPPED when they arrived before the pacing period had
+ * elapsed, which quietly halved the frame rate whenever the two rates did not
+ * divide evenly. Painting at maxFps+1 gives a paint every 111ms at 8fps, while
+ * the period is 125ms: every single paint landed 14ms early, was thrown away,
+ * and the next one arrived at 222ms - one frame per two paints, a hard 4.5fps
+ * ceiling no matter what the slider said.
+ *
+ * Holding the frame instead of discarding it decouples the paint rate from the
+ * send rate entirely. Only ever one is kept, so this is still "show the newest
+ * frame", not a backlog.
+ */
+let pendingImage = null;
+let pendingTimer = null;
 
-  // Pace the stream. Committing a frame makes the panel re-composite, and
-  // starting the next transfer before it has finished is what makes the picture
-  // flicker. Paints that arrive too soon are dropped, not queued, so the panel
-  // always gets the newest frame rather than trailing a backlog.
-  if (Date.now() - lastSendStartedAt < sendPeriodMs()) {
+function clearPending() {
+  pendingImage = null;
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
+}
+
+function onPaint(_event, _dirty, image) {
+  if (nativeVideoActive || !display) {
     droppedThisWindow++;
     return;
   }
+  // Superseding an unsent frame is the intended behaviour, but it is still a
+  // dropped frame and the stats should say so.
+  if (pendingImage) droppedThisWindow++;
+  pendingImage = image;
+  scheduleSend();
+}
+
+/** Send the pending frame when the pacing period allows, not before. */
+function scheduleSend() {
+  if (sending || !pendingImage || pendingTimer) return;
+
+  const wait = Math.max(0, sendPeriodMs() - (Date.now() - lastSendStartedAt));
+  if (wait === 0) {
+    void sendPending();
+    return;
+  }
+  pendingTimer = setTimeout(() => {
+    pendingTimer = null;
+    void sendPending();
+  }, wait);
+}
+
+async function sendPending() {
+  if (sending || !display || !pendingImage) return;
+
+  const image = pendingImage;
+  pendingImage = null;
 
   sending = true;
   const started = Date.now();
@@ -457,6 +502,8 @@ async function onPaint(_event, _dirty, image) {
     logFrameError(err.message);
   } finally {
     sending = false;
+    // A newer paint may have arrived mid-transfer; it is waiting its turn.
+    scheduleSend();
   }
 }
 
@@ -1055,6 +1102,7 @@ function shutdown() {
   // abrupt end to the health lines with no 'stopped' after it did not quit.
   if (!quitting) logToFile('stopped; clean shutdown');
   quitting = true;
+  clearPending();
   if (sensorTimer) clearInterval(sensorTimer);
   if (statusTimer) clearInterval(statusTimer);
   if (watchdogTimer) clearInterval(watchdogTimer);
