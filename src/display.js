@@ -55,8 +55,18 @@ class LcdDisplay {
     this._configured = false;
     // Layout is selected once per session, not per frame - see showEncoded.
     this._layoutSelected = false;
-    // True while the panel owns the screen with its own decoder.
-    this._videoMode = false;
+    /**
+     * Whether the panel is composing its own video.
+     *
+     * null means UNKNOWN, which is the correct state after connecting: the
+     * panel keeps whatever media widget it was last given, across an app
+     * restart and across a USB re-open. Starting this at `false` assumed image
+     * mode instead of establishing it, so after a video had played, a fresh
+     * display object never redeclared the widget and the panel ignored every
+     * image page we sent - "Page 0/28: no acknowledgement", with the panel
+     * itself perfectly healthy.
+     */
+    this._videoMode = null;
   }
 
   get width() {
@@ -117,10 +127,14 @@ class LcdDisplay {
 
     // Leaving video mode is not implicit. playVideo declares a MEDIA widget in
     // mode 1, and the panel keeps composing that clip until the widget is
-    // redeclared - so pushing stills at a panel still in video mode did
-    // nothing, which is why switching from a video to widgets appeared to hang
-    // and then refused to switch again.
-    if (this._videoMode) await this.resetMedia();
+    // redeclared - so pushing stills at a panel still in video mode does
+    // nothing at all.
+    //
+    // `!== false` rather than truthiness, because null means UNKNOWN and
+    // unknown must be established, not assumed. That is the whole bug: after a
+    // restart we cannot see what the panel is doing, and guessing "image" left
+    // it composing a clip while it silently dropped everything we sent.
+    if (this._videoMode !== false) await this.resetMedia();
 
     await this.device.sendImage(image, P.BG_SLOT, onProgress);
 
@@ -174,8 +188,9 @@ class LcdDisplay {
     if (!this._configured) await this.configure();
 
     // Clear any clip already playing before declaring the next one. Uploading
-    // over a running video was the other half of "it will not switch after".
-    if (this._videoMode) await this.resetMedia();
+    // over a running video was the other half of "it will not switch after",
+    // and unknown counts as "might be playing" - see the note in showEncoded.
+    if (this._videoMode !== false) await this.resetMedia();
 
     const widget = {
       layoutIndex: P.LAYOUT_FULLSCREEN,
