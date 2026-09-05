@@ -431,9 +431,26 @@ function notePaceFromFrame(ms) {
   frameTimePeak = Math.max(ms, frameTimePeak * FRAME_PEAK_DECAY);
 }
 
+/**
+ * How long the panel needs AFTER a commit before the next transfer may start.
+ *
+ * Measured, not guessed. Scaling the transfer time by a margin was the wrong
+ * shape entirely: at 8fps the gap works out around 165ms and the picture
+ * flickers, at 3fps it is 333ms and does not - yet the transfers themselves
+ * take 45-140ms either way. So the binding constraint is not the transfer, it
+ * is the panel re-compositing after the layout select, and that cost is
+ * roughly constant rather than proportional to frame size.
+ *
+ * This is also why still images never appeared to flicker at 8fps. The same
+ * race was happening; consecutive still frames are near-identical, so a torn
+ * update has nothing visible to tear between. Video makes it obvious.
+ */
+const PANEL_COMPOSITE_MS = 150;
+
 function sendPeriodMs() {
   const requested = 1000 / Math.max(1, settings.values.maxFps);
-  const achievable = frameTimePeak * PANEL_REDRAW_MARGIN;
+  // Transfer, then let the panel finish drawing it. Additive, not scaled.
+  const achievable = frameTimePeak + PANEL_COMPOSITE_MS;
   return Math.max(requested, achievable);
 }
 
