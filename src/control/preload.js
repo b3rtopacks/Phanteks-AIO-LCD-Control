@@ -26,6 +26,13 @@ contextBridge.exposeInMainWorld('control', {
   /** Native file picker for images, GIFs and video. Returns a path or null. */
   pickMedia: () => ipcRenderer.invoke('media:pick'),
 
+  /**
+   * LibreHardwareMonitor, the optional CPU-temperature source.
+   * Starting it raises a UAC prompt, because reading MSRs needs ring 0.
+   */
+  startLhm: () => ipcRenderer.invoke('lhm:start'),
+  locateLhm: () => ipcRenderer.invoke('lhm:locate'),
+
   /** Live status: fps, frame size, device identity, errors. */
   onStatus(callback) {
     const handler = (_event, status) => callback(status);

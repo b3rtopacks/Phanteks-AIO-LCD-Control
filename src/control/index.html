@@ -154,12 +154,30 @@
               <label class="check"><input type="checkbox" id="sensor-disk" /><span>Disk</span></label>
             </div>
           </div>
+          <div class="row" id="lhm-row">
+            <span class="key">CPU temp</span>
+            <div class="file-row">
+              <span id="lhm-state" class="state">Checking…</span>
+              <button class="btn" id="btn-lhm-start">Start monitor</button>
+              <button class="btn ghost" id="btn-lhm-locate">Locate…</button>
+            </div>
+          </div>
+
+          <label class="row check">
+            <input type="checkbox" id="lhm-autostart" />
+            <span>Start it automatically when CPU temperature is needed</span>
+          </label>
+
           <p class="hint" id="cpu-temp-note">
-            <strong id="lhm-state">CPU temperature unavailable.</strong>
-            Reading it needs ring-0 access, so it comes from
-            <em>LibreHardwareMonitor</em> — install it, then enable
-            Options → Remote Web Server (port 8085). This app reads it over
-            localhost only, loads no driver and needs no admin rights.
+            Reading CPU temperature needs ring-0 access, so it comes from
+            <em>LibreHardwareMonitor</em> rather than from this app — which
+            loads no driver and never runs elevated. Starting it raises a
+            Windows UAC prompt for that reason; approving it is what grants
+            ring-0 access, to LHM and not to us. Readings come back over
+            localhost only.
+            <br /><br />
+            Auto-start prompts at most <strong>once per run</strong>, so
+            declining it never turns into repeated prompts.
           </p>
         </fieldset>
 

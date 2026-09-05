@@ -21,13 +21,16 @@ contextBridge.exposeInMainWorld('control', {
     quality: 80,
     startMinimised: false,
     autoStart: false,
+    lhm: { autoStart: true, path: '' },
   }),
   updateSettings: async (patch) => patch,
   savePreset: async () => ({}),
   applyPreset: async () => ({}),
   deletePreset: async () => ({}),
   searchPlace: async () => [],
-  listThemes: async () => ['default'],
+  listThemes: async () => ['default', 'clock', 'dashboard', 'minimal', 'alarm', 'split'],
+  startLhm: async () => ({ ok: true }),
+  locateLhm: async () => ({ ok: false, reason: 'cancelled' }),
   pickMedia: async () => null,
   onStatus(callback) {
     setTimeout(
@@ -41,6 +44,9 @@ contextBridge.exposeInMainWorld('control', {
           width: 1480,
           height: 720,
           error: null,
+          lhmAvailable: false,
+          lhmState: 'idle',
+          lhmFound: true,
         }),
       60
     );

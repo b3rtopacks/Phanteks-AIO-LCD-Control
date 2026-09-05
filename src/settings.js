@@ -88,6 +88,20 @@ const DEFAULTS = {
    */
   maxFps: 8,
 
+  /**
+   * LibreHardwareMonitor, the optional source of CPU temperature.
+   *
+   * The path is remembered only after it has passed the checks in
+   * lhm-launcher.js, so a stale or edited settings file cannot turn this into
+   * a way to launch an arbitrary program. autoStart raises a UAC prompt at
+   * most once per app run - LHM needs ring 0, and that decision stays with
+   * the person at the keyboard.
+   */
+  lhm: {
+    autoStart: false,
+    path: '',
+  },
+
   startMinimised: false,
   autoStart: false,
 

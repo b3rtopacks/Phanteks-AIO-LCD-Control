@@ -53,8 +53,13 @@ function render() {
   el('auto-start').checked = !!settings.autoStart;
   el('start-min').checked = !!settings.startMinimised;
 
-  // The CPU-temperature caveat is only worth showing if CPU is on display.
-  el('cpu-temp-note').hidden = !settings.sensors.cpu;
+  el('lhm-autostart').checked = !!(settings.lhm && settings.lhm.autoStart);
+
+  // The CPU-temperature controls are only worth showing if CPU is on display.
+  const cpuOff = !settings.sensors.cpu;
+  el('cpu-temp-note').hidden = cpuOff;
+  el('lhm-row').hidden = cpuOff;
+  el('lhm-autostart').closest('.row').hidden = cpuOff;
 }
 
 /**
@@ -202,6 +207,57 @@ async function patch(update) {
   render();
 }
 
+/* ---------- LibreHardwareMonitor ---------- */
+
+/**
+ * Reflect the monitor's real state, and offer only the action that applies.
+ *
+ * A message the user cannot act on is just noise, so "not installed" gets a
+ * Locate button and a link, while "installed but not running" gets Start.
+ * The transient message from a button press outranks the polled state for a
+ * few seconds, otherwise a once-a-second status broadcast would wipe it
+ * before it had been read.
+ */
+let lhmMessage = null;
+
+function renderLhm(status) {
+  const state = el('lhm-state');
+  if (!state) return;
+
+  const start = el('btn-lhm-start');
+  const locate = el('btn-lhm-locate');
+
+  if (lhmMessage && Date.now() < lhmMessage.until) {
+    state.textContent = lhmMessage.text;
+    state.className = `state ${lhmMessage.tone}`;
+  } else if (status.lhmAvailable) {
+    state.textContent = 'Running — CPU temperature is live';
+    state.className = 'state ok';
+  } else if (status.lhmState === 'starting') {
+    state.textContent = 'Starting…';
+    state.className = 'state';
+  } else if (!status.lhmFound) {
+    state.textContent = 'Not installed';
+    state.className = 'state warn';
+  } else {
+    state.textContent = 'Installed, not running';
+    state.className = 'state warn';
+  }
+
+  // Nothing to start until we can find it.
+  start.disabled = !status.lhmFound || status.lhmAvailable;
+  locate.hidden = status.lhmAvailable;
+}
+
+function sayLhm(text, tone = '', forMs = 6000) {
+  lhmMessage = { text, tone, until: Date.now() + forMs };
+  const state = el('lhm-state');
+  if (state) {
+    state.textContent = text;
+    state.className = `state ${tone}`;
+  }
+}
+
 /* ---------- wiring ---------- */
 
 function wire() {
@@ -301,6 +357,31 @@ function wire() {
   slider('max-fps', 'max-fps-out', 'maxFps');
 
   el('flip').addEventListener('change', (e) => patch({ flipped: e.target.checked }));
+  el('btn-lhm-start').addEventListener('click', async () => {
+    sayLhm('Waiting for Windows to ask…');
+    const result = await window.control.startLhm();
+    if (result && result.ok) {
+      // Success is the endpoint answering, not the launch call returning, so
+      // leave the polled status to confirm it rather than claiming it here.
+      sayLhm('Starting — approve the Windows prompt');
+    } else if (result && result.reason === 'not-found') {
+      sayLhm('Could not find it — use Locate', 'warn');
+    } else {
+      sayLhm('Could not start it', 'warn');
+    }
+  });
+
+  el('btn-lhm-locate').addEventListener('click', async () => {
+    const result = await window.control.locateLhm();
+    if (!result || result.reason === 'cancelled') return;
+    if (result.ok) sayLhm('Found it', 'ok');
+    else sayLhm(result.reason || 'That file was not accepted', 'warn');
+  });
+
+  el('lhm-autostart').addEventListener('change', (e) =>
+    patch({ lhm: { ...settings.lhm, autoStart: e.target.checked } })
+  );
+
   el('auto-start').addEventListener('change', (e) => patch({ autoStart: e.target.checked }));
   el('start-min').addEventListener('change', (e) =>
     patch({ startMinimised: e.target.checked })
@@ -337,12 +418,7 @@ window.control.onStatus((status) => {
     ? `${status.width}×${status.height} · ${status.frameKB} KB/frame · ${status.frameMs} ms`
     : '';
 
-  const lhm = el('lhm-state');
-  if (lhm) {
-    lhm.textContent = status.lhmAvailable
-      ? 'CPU temperature is live.'
-      : 'CPU temperature unavailable.';
-  }
+  renderLhm(status);
 
   el('info-device').textContent = status.connected ? status.device : 'Not connected';
   el('info-res').textContent = `${status.width} × ${status.height}`;

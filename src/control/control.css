@@ -10,6 +10,7 @@
   --accent: #35e0d0;
   --accent-dim: #1d7d76;
   --danger: #ff5470;
+  --warn: #ffb340;
   --radius: 10px;
 }
 
@@ -163,6 +164,22 @@ input[type="text"][readonly] { color: var(--muted); }
 .btn.ghost { background: transparent; }
 .btn.danger { border-color: #46232c; color: var(--danger); }
 .btn.danger:hover { background: #2a1720; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn:disabled:hover { background: var(--panel-2); }
+.btn.ghost:disabled:hover { background: transparent; }
+
+/*
+ * A live state line, e.g. whether LibreHardwareMonitor is running. Sized to
+ * sit on the same row as the buttons that act on it.
+ */
+.state {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center;
+  font-size: 12.5px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.state.ok { color: var(--accent); }
+.state.warn { color: var(--warn); }
 
 .segmented { display: inline-flex; background: var(--panel-2); border: 1px solid var(--edge); border-radius: 9px; padding: 3px; gap: 3px; }
 .segmented.small .seg { padding: 5px 14px; font-size: 12.5px; }

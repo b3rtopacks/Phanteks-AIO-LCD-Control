@@ -18,9 +18,12 @@
 
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage } = require('electron');
+const {
+  app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell,
+} = require('electron');
 const { LcdDisplay, WIDTH, HEIGHT } = require('./display');
 const { Sensors } = require('./sensors');
+const { LhmLauncher } = require('./lhm-launcher');
 const { Settings } = require('./settings');
 const { transcodeForPanel, isPlayable } = require('./video');
 const { Weather, geocode, placeLabel } = require('./weather');
@@ -63,6 +66,7 @@ let control = null;
 let tray = null;
 let sensors = null;
 let weather = null;
+let lhmLauncher = null;
 let settings = null;
 let sensorTimer = null;
 let statusTimer = null;
@@ -157,10 +161,24 @@ let lastFrameOkAt = Date.now();
 
 /** Escalation level of the last recovery attempt, reset by a good frame. */
 let recoveryStep = 0;
+/** When the watchdog last tried to open a missing panel. */
+let lastReopenAt = 0;
+/** Last device error written to the log, so retries do not repeat themselves. */
+let lastDeviceErrorLogged = null;
+/** The retry loop announces itself once, not once per attempt. */
+let announcedRetrying = false;
 
 const WATCHDOG_INTERVAL_MS = 10000;
 /** Longer than any legitimate gap: sensors tick every second. */
 const STALL_AFTER_MS = 25000;
+/**
+ * How often to retry a panel that is not open at all.
+ *
+ * Slower than the stall check on purpose: opening a USB device that is not
+ * there costs more than checking a timestamp, and the fix is usually a human
+ * action (closing NexLinq, replugging) rather than anything we can hurry.
+ */
+const REOPEN_INTERVAL_MS = 30000;
 
 /**
  * Bring the panel back when frames stop.
@@ -188,29 +206,101 @@ async function recover(reason) {
     }
 
     // Last resort: the device itself. Reopening also clears a stuck transfer.
-    if (display) {
-      try {
-        display.close();
-      } catch { /* already gone */ }
-    }
-    display = new LcdDisplay();
-    display.open();
-    await display.configure({
-      brightness: settings.values.brightness,
-      flipped: settings.values.flipped,
-    });
-    deviceError = null;
-    loadContent();
-    logToFile('recovery: device reopened');
+    await reopenDevice('recovery step 3');
   } catch (err) {
     deviceError = err.message;
     logToFile(`recovery step ${recoveryStep} failed: ${err.message}`);
   }
 }
 
+/**
+ * Turn a libusb error into something worth reading.
+ *
+ * Only one program can hold the panel, and on this machine the other program
+ * is usually NexLinq starting itself at boot. "LIBUSB_ERROR_ACCESS" tells the
+ * user nothing; naming the likely culprit tells them exactly what to close.
+ */
+function explainDeviceError(message) {
+  if (/ACCESS|BUSY/i.test(message)) {
+    return 'Another program is using the panel — close Phanteks NexLinq.';
+  }
+  if (/NO_DEVICE|not found|NOT_FOUND/i.test(message)) {
+    return 'Panel not found — check the internal USB cable.';
+  }
+  return message;
+}
+
+/**
+ * Open (or re-open) the panel.
+ *
+ * Failures are logged only when the message CHANGES. The watchdog calls this
+ * every 30 s for as long as the panel is missing, and a line per attempt would
+ * be 2,880 identical entries a day - which is not a log, it is a haystack.
+ */
+async function reopenDevice(reason, { reload = true } = {}) {
+  if (display) {
+    try {
+      display.close();
+    } catch { /* already gone */ }
+    display = null;
+  }
+
+  try {
+    const next = new LcdDisplay();
+    next.open();
+    await next.configure({
+      brightness: settings.values.brightness,
+      flipped: settings.values.flipped,
+    });
+    display = next;
+    deviceError = null;
+    lastDeviceErrorLogged = null;
+    announcedRetrying = false;
+    lastFrameOkAt = Date.now(); // give it a fresh stall window
+    // Skipped at startup, where the offscreen window does not exist yet and
+    // creating it loads the content anyway.
+    if (reload) loadContent();
+    logToFile(`device opened (${reason})`);
+    return true;
+  } catch (err) {
+    deviceError = explainDeviceError(err.message.split('\n')[0]);
+    if (deviceError !== lastDeviceErrorLogged) {
+      lastDeviceErrorLogged = deviceError;
+      logToFile(`device unavailable (${reason}): ${deviceError}`);
+    }
+    return false;
+  }
+}
+
 function watchdog() {
   // Native playback is meant to be silent - the panel is doing the work.
-  if (nativeVideoActive || !display) return;
+  if (nativeVideoActive) return;
+
+  /*
+   * No device at all.
+   *
+   * This used to return early, which meant the one state where the panel is
+   * CERTAINLY dead was the one state the watchdog refused to act on. A failed
+   * open at startup, a cable knocked out, NexLinq grabbing the device, waking
+   * from sleep - any of them set display to null, and from then on nothing
+   * ever tried again. The app sat there looking healthy, reporting fps 0.0,
+   * with a frozen panel, until someone restarted it by hand.
+   *
+   * Retry slowly, and forever: the cause is usually something the user is
+   * about to fix (close the other app, plug the cable back in).
+   */
+  if (!display) {
+    if (Date.now() - lastReopenAt < REOPEN_INTERVAL_MS) return;
+    lastReopenAt = Date.now();
+    // Said once, so the log shows the retry loop exists without a line per
+    // attempt. After this the health line carries the device state.
+    if (!announcedRetrying) {
+      announcedRetrying = true;
+      logToFile(`watchdog: panel unavailable, retrying every ${REOPEN_INTERVAL_MS / 1000}s`);
+    }
+    reopenDevice('watchdog');
+    return;
+  }
 
   const idle = Date.now() - lastFrameOkAt;
   if (idle > STALL_AFTER_MS) {
@@ -616,7 +706,11 @@ function broadcastStatus() {
     logToFile(
       `health: rss=${mb(mem.rss)}MB heap=${mb(mem.heapUsed)}/${mb(mem.heapTotal)}MB ` +
         `ext=${mb(mem.external)}MB fps=${currentFps.toFixed(1)} ` +
-        `sinceFrame=${Math.round((Date.now() - lastFrameOkAt) / 1000)}s`
+        `sinceFrame=${Math.round((Date.now() - lastFrameOkAt) / 1000)}s ` +
+        // Without this, "watchdog retrying every 30s and failing" and
+        // "watchdog not running at all" look identical in the log: both are
+        // silent, because repeated identical errors are collapsed.
+        `device=${display ? 'open' : 'unavailable'}`
     );
   }
 
@@ -644,11 +738,37 @@ function broadcastStatus() {
     videoStatus,
     videoError,
     lhmAvailable: lastReading ? lastReading.lhmAvailable === true : false,
+    lhmState: lhmLauncher ? lhmLauncher.state : 'idle',
+    lhmFound: lhmLauncher ? !!lhmLauncher.find(settings.values.lhm.path) : false,
     nativeVideo: nativeVideoActive,
   });
 }
 
 /* ------------------------------------------------------------------ sensors */
+
+/**
+ * Start LibreHardwareMonitor if CPU temperature is wanted and nothing is
+ * answering on loopback.
+ *
+ * Only fires when the user has asked for it, and the launcher itself caps
+ * automatic attempts at one per run - see the note there about why an
+ * unattended retry loop against a UAC prompt is not acceptable behaviour.
+ */
+function maybeAutoStartLhm(reading) {
+  if (!lhmLauncher) return;
+  if (!settings.values.lhm.autoStart) return;
+  if (settings.values.sensors.cpu === false) return;
+  if (reading && reading.lhmAvailable) return;
+  lhmLauncher.start(settings.values.lhm.path, 'auto').then(rememberLhmPath);
+}
+
+/** Keep a path that resolved, so discovery does not run every time. */
+function rememberLhmPath(result) {
+  if (result && result.ok && result.path && result.path !== settings.values.lhm.path) {
+    settings.update({ lhm: { ...settings.values.lhm, path: result.path } });
+  }
+  return result;
+}
 
 async function startSensorLoop() {
   sensors = new Sensors();
@@ -662,6 +782,9 @@ async function startSensorLoop() {
       raw.weather = current;
       const reading = JSON.parse(JSON.stringify(raw));
       lastReading = reading;
+
+      if (reading.lhmAvailable) lhmLauncher.noteAvailable();
+      else maybeAutoStartLhm(reading);
       if (offscreen && !offscreen.isDestroyed()) {
         offscreen.webContents.send('sensors', reading);
       }
@@ -719,6 +842,49 @@ function registerIpc() {
 
   ipcMain.handle('themes:list', () => listThemes());
 
+  /*
+   * Start LibreHardwareMonitor on request. Always a deliberate act - either
+   * this button, or the auto-start setting the user turned on themselves.
+   */
+  ipcMain.handle('lhm:start', async () => {
+    const result = await lhmLauncher.start(settings.values.lhm.path, 'manual');
+    rememberLhmPath(result);
+    broadcastStatus();
+    return result;
+  });
+
+  /*
+   * Let the user point at their own copy.
+   *
+   * The dialog is the security boundary: the path comes from a person
+   * choosing a file, never from anything the app read. It is still validated
+   * before it is stored, so a picked file that is not really LHM is refused
+   * rather than remembered.
+   */
+  ipcMain.handle('lhm:locate', async () => {
+    const picked = await dialog.showOpenDialog(control, {
+      title: 'Find LibreHardwareMonitor',
+      properties: ['openFile'],
+      filters: [{ name: 'LibreHardwareMonitor', extensions: ['exe'] }],
+    });
+    if (picked.canceled || !picked.filePaths.length) return { ok: false, reason: 'cancelled' };
+
+    lhmLauncher.forget();
+    const valid = lhmLauncher.find(picked.filePaths[0]);
+    if (!valid) {
+      return {
+        ok: false,
+        reason:
+          'That does not look like LibreHardwareMonitor. Pick LibreHardwareMonitor.exe ' +
+          'from the folder you extracted or installed it to.',
+      };
+    }
+
+    settings.update({ lhm: { ...settings.values.lhm, path: valid } });
+    broadcastStatus();
+    return { ok: true, path: valid };
+  });
+
   ipcMain.handle('presets:save', (_event, name) => settings.savePreset(name));
   ipcMain.handle('presets:delete', (_event, id) => settings.deletePreset(id));
 
@@ -775,24 +941,22 @@ if (!app.requestSingleInstanceLock()) {
     settings.load();
     logToFile('started; settings=' + settings.file);
 
+    // shell.openPath rather than spawn: LHM requires elevation, and only
+    // ShellExecute can raise the UAC prompt. See lhm-launcher.js.
+    lhmLauncher = new LhmLauncher({
+      openPath: (p) => shell.openPath(p),
+      log: logToFile,
+    });
+
     registerIpc();
     createControlWindow();
     createTray();
 
-    display = new LcdDisplay();
-    try {
-      display.open();
-      await display.configure({
-        brightness: settings.values.brightness,
-        flipped: settings.values.flipped,
-      });
-      console.log(`Panel open: ${WIDTH}x${HEIGHT}`);
-    } catch (err) {
-      // The UI stays up and reports it, rather than the app vanishing.
-      display = null;
-      deviceError = err.message.split('\n')[0];
-      console.error('Could not open the panel:', deviceError);
-    }
+    // Failure here is not fatal: the UI stays up, the error is logged, and
+    // the watchdog keeps retrying until the panel appears. It used to fail
+    // silently to the console only, which is why an hour of a dead panel left
+    // nothing in the log to explain it.
+    await reopenDevice('startup', { reload: false });
 
     createOffscreen();
     await startSensorLoop();
