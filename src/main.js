@@ -48,17 +48,28 @@ const PREVIEW_WIDTH = 460;
 /**
  * Paint rate for the offscreen window.
  *
- * This MUST track how fast we actually send, not some comfortable maximum.
- * Every paint hands us a full 1480x720x4 bitmap - 4.3MB - so painting at 30fps
- * while sending 2-8 allocated well over 100MB/s of frames that were dropped
- * immediately. That churn was the memory leak: RSS climbed ~9MB/min and the app
- * eventually died after being left running.
+ * Two failure modes pull in opposite directions here, and the setting has been
+ * wrong in both directions already.
  *
- * One spare frame above the send rate keeps a fresh frame ready without
- * building a backlog.
+ * TOO HIGH wastes memory. Every paint hands us a full 1480x720x4 bitmap -
+ * 4.3MB - so painting at 30fps while sending 2-8 allocated well over 100MB/s
+ * of frames that were thrown away. That churn was the memory leak.
+ *
+ * TOO LOW starves the sender. setFrameRate is a CEILING, not a metronome:
+ * Chromium paints when content changes and throttles to this, delivering
+ * somewhat fewer. At maxFps+1 = 9, a request for 8fps measured 6-7fps with
+ * `dropped=0` - proof the sender was idle waiting for paints rather than
+ * pacing them.
+ *
+ * Twice the send rate is the compromise. It leaves enough margin that a fresh
+ * paint is always available when the panel is ready, and it is only safe
+ * because paints are now HELD rather than discarded - a surplus paint replaces
+ * the pending one instead of being encoded and sent, so the extra cost is
+ * allocation alone, not transfers.
  */
 function paintRateFor(maxFps) {
-  return Math.max(1, Math.min(30, Math.round(maxFps) + 1));
+  const requested = Math.max(1, Math.round(maxFps));
+  return Math.min(30, requested * 2);
 }
 
 let display = null;
@@ -455,19 +466,32 @@ function onPaint(_event, _dirty, image) {
   scheduleSend();
 }
 
+/**
+ * Windows timers tick every ~15.6ms, so a setTimeout always fires LATE - and
+ * the lateness lands on every single frame, not on average. Waiting the exact
+ * remainder turned a 125ms period into ~140ms and held a request for 8fps at a
+ * steady 7.0.
+ *
+ * So a frame within one tick of its slot goes now rather than waiting for a
+ * timer that cannot be that precise. The overshoot is bounded by one tick, and
+ * the flicker floor in sendPeriodMs is unaffected - that is a much larger
+ * number, and it is the one that actually protects the panel.
+ */
+const TIMER_SLACK_MS = 16;
+
 /** Send the pending frame when the pacing period allows, not before. */
 function scheduleSend() {
   if (sending || !pendingImage || pendingTimer) return;
 
-  const wait = Math.max(0, sendPeriodMs() - (Date.now() - lastSendStartedAt));
-  if (wait === 0) {
+  const wait = sendPeriodMs() - (Date.now() - lastSendStartedAt);
+  if (wait <= TIMER_SLACK_MS) {
     void sendPending();
     return;
   }
   pendingTimer = setTimeout(() => {
     pendingTimer = null;
     void sendPending();
-  }, wait);
+  }, wait - TIMER_SLACK_MS);
 }
 
 async function sendPending() {
