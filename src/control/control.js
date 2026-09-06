@@ -16,13 +16,36 @@ let lastStatus = null;
 
 /* ---------- rendering ---------- */
 
-function applyModeUI(mode) {
-  el('mode-theme').classList.toggle('active', mode === 'theme');
-  el('mode-media').classList.toggle('active', mode === 'media');
-  el('mode-web').classList.toggle('active', mode === 'web');
-  el('panel-theme').hidden = mode !== 'theme';
-  el('panel-media').hidden = mode !== 'media';
-  el('panel-web').hidden = mode !== 'web';
+/**
+ * Which source is being BROWSED, which is not the same as what is displayed.
+ *
+ * These were the same thing and it made the segmented control do two jobs:
+ * clicking "Wallpaper Engine" to look at the library also switched the panel
+ * to web mode, and then picking a video set mode back to 'media' - which threw
+ * you out of the browser you were standing in.
+ *
+ * Now the buttons only choose a view. Content changes when you pick something
+ * inside that view: a theme, a file, a wallpaper.
+ */
+let uiSource = 'theme';
+
+/** Wallpaper Engine content lives under Steam's workshop folder for app 431960. */
+const isWorkshopPath = (p) => /workshop[\\/]content[\\/]431960/i.test(p || '');
+
+/** Where the current content came from, so the right view opens on launch. */
+function sourceForSettings(s) {
+  if (s.mode === 'web') return 'wallpaper';
+  if (s.mode === 'media' && isWorkshopPath(s.media && s.media.path)) return 'wallpaper';
+  return s.mode === 'media' ? 'media' : 'theme';
+}
+
+function applyModeUI() {
+  el('mode-theme').classList.toggle('active', uiSource === 'theme');
+  el('mode-media').classList.toggle('active', uiSource === 'media');
+  el('mode-web').classList.toggle('active', uiSource === 'wallpaper');
+  el('panel-theme').hidden = uiSource !== 'theme';
+  el('panel-media').hidden = uiSource !== 'media';
+  el('panel-web').hidden = uiSource !== 'wallpaper';
 }
 
 function applyUnitUI(units) {
@@ -31,7 +54,7 @@ function applyUnitUI(units) {
 }
 
 function render() {
-  applyModeUI(settings.mode);
+  applyModeUI();
   applyUnitUI(settings.units);
 
   el('media-path').value = settings.media.path || '';
@@ -359,15 +382,28 @@ function wire() {
    * nothing at all. Anything carrying data-mode is now a mode button by
    * definition, so the next one cannot be forgotten.
    */
+  /*
+   * These switch the VIEW only. Nothing on the panel changes until something
+   * inside the view is chosen - so browsing the wallpaper library no longer
+   * blanks the screen you were watching.
+   */
   for (const button of document.querySelectorAll('[data-mode]')) {
-    button.addEventListener('click', () => patch({ mode: button.dataset.mode }));
+    button.addEventListener('click', () => {
+      uiSource = button.dataset.source || button.dataset.mode;
+      applyModeUI();
+      if (uiSource === 'wallpaper') renderWallpapers();
+    });
   }
 
   for (const button of document.querySelectorAll('[data-unit]')) {
     button.addEventListener('click', () => patch({ units: button.dataset.unit }));
   }
 
-  el('theme-select').addEventListener('change', (e) => patch({ theme: e.target.value }));
+  // Picking a theme is what switches to theme mode - the view button no longer
+  // does, so choosing here is the act that changes the panel.
+  el('theme-select').addEventListener('change', (e) =>
+    patch({ mode: 'theme', theme: e.target.value })
+  );
 
   el('btn-pick').addEventListener('click', async () => {
     const chosen = await window.control.pickMedia();
@@ -665,6 +701,10 @@ window.control.onPreview((dataUrl) => {
   );
   select.value = settings.theme;
 
+  // Open on the view the current content came from, so a Wallpaper Engine clip
+  // reopens in the wallpaper browser rather than the file picker.
+  uiSource = sourceForSettings(settings);
+
   render();
   wire();
   wireTabs();
@@ -848,11 +888,10 @@ function wireWallpapers() {
   const rescan = el('btn-we-rescan');
   if (!rescan) return;
   rescan.addEventListener('click', () => renderWallpapers({ rescan: true }));
-  el('mode-web').addEventListener('click', () => renderWallpapers());
 
-  // Populate immediately when the app is ALREADY in this mode: otherwise the
-  // list sits on "Looking..." until the user clicks a tab they are on.
-  if (settings && settings.mode === 'web') renderWallpapers();
+  // Populate immediately when this view is ALREADY open: otherwise the list
+  // sits on "Looking..." until the user clicks a button they are already on.
+  if (uiSource === 'wallpaper') renderWallpapers();
 }
 
 /* ---------- tabs ---------- */
