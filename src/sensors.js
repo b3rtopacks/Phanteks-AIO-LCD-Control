@@ -130,6 +130,7 @@ class Sensors {
         mount,
         totalGB: total / 1024 ** 3,
         usedGB: (total - free) / 1024 ** 3,
+        freeGB: free / 1024 ** 3,
         usagePct: ((total - free) / total) * 100,
       };
     } catch {
@@ -143,6 +144,7 @@ class Sensors {
     return {
       totalGB: total / 1024 ** 3,
       usedGB: (total - free) / 1024 ** 3,
+      freeGB: free / 1024 ** 3,
       usagePct: ((total - free) / total) * 100,
     };
   }
@@ -155,12 +157,20 @@ class Sensors {
     const cpu = this.readCpu();
     cpu.tempC = lhm.cpuTempC;
 
+    // Clock speed and network throughput come from the same LHM tree we were
+    // already fetching for temperature, so they cost one extra walk rather
+    // than another request.
+    cpu.clockMHz = lhm.cpuClockMHz ?? null;
+
     return {
       time: new Date(),
       cpu,
       gpu,
       memory: this.readMemory(),
       disk: this.readDisk(),
+      network: lhm.network || { downKBs: null, upKBs: null },
+      /** Seconds since boot. Free from the OS; no provider needed. */
+      uptimeSec: os.uptime(),
       lhmAvailable: lhm.available,
     };
   }

@@ -298,3 +298,45 @@ input[type="color"] {
 .notice strong { color: var(--warn); }
 .notice ol { margin: 8px 0 0 18px; }
 .notice li { margin-bottom: 5px; }
+
+/* ---------- grouped widget picker ---------- */
+
+/*
+ * The catalogue outgrew a flat list at two dozen entries. Groups are how
+ * anyone looks for a widget, so the picker follows the catalogue's own
+ * grouping rather than inventing one here.
+ */
+#widget-list { display: flex; flex-direction: column; gap: 10px; }
+
+.wgroup { display: flex; flex-direction: column; gap: 5px; }
+
+.wgroup-name {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 10.5px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* How many in this group are on, so a glance is enough. */
+.wgroup-count {
+  min-width: 16px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: var(--accent-dim);
+  color: #04211f;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.wgroup-items { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+/* A block that needs the full width rather than a key/value row. */
+.stack { padding: 10px 0 4px; }
+.stack + .row { border-top: 1px solid rgba(255,255,255,0.04); }
+.stack-label {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 8px;
+}

@@ -99,6 +99,23 @@
 
   /* ---------- clock ---------- */
 
+  /**
+   * Push the configured accent into the CSS custom property the shared
+   * stylesheet already uses.
+   *
+   * Done once per settings change rather than per render: writing a custom
+   * property invalidates style for the subtree, and these pages repaint
+   * several times a second.
+   */
+  let appliedAccent = null;
+  function applyAppearance(settings) {
+    const accent = settings && settings.appearance && settings.appearance.accent;
+    if (!accent || accent === appliedAccent) return;
+    if (!/^#[0-9a-f]{6}$/i.test(accent)) return; // ignore anything unexpected
+    appliedAccent = accent;
+    document.documentElement.style.setProperty('--accent', accent);
+  }
+
   function clock(date, hour12 = true) {
     let hours = date.getHours();
     const ampm = hours >= 12 ? 'PM' : 'AM';
@@ -209,6 +226,7 @@
 
     const paint = () => {
       const stale = lastAt > 0 && Date.now() - lastAt > STALE_AFTER_MS;
+      applyAppearance(settings);
       try {
         render({ sensors, settings, now: new Date(), stale });
       } catch (err) {
@@ -243,5 +261,6 @@
 
   window.Panel = {
     onData, icon, renderIcons, temp, num, ring, bar, severity, clock, renderWidgetBar,
+    applyAppearance,
   };
 })();

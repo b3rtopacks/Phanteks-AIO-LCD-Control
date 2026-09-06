@@ -27,22 +27,30 @@
       : { value: celsius, unit: '°C' };
   }
 
+  /**
+   * Hours and minutes, honouring the 24-hour setting.
+   *
+   * Shared so every clock widget agrees: a panel showing 3:17 next to 15:17
+   * would be a bug nobody would think to look for.
+   */
+  function hhmm(now, settings) {
+    const use24 = !!(settings && settings.appearance && settings.appearance.clock24);
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    if (use24) {
+      return { time: `${String(now.getHours()).padStart(2, '0')}:${mm}`, suffix: '' };
+    }
+    const h = now.getHours() % 12 || 12;
+    return { time: `${h}:${mm}`, suffix: now.getHours() >= 12 ? 'PM' : 'AM' };
+  }
+
   const WIDGETS = [
     {
       id: 'clock',
       label: 'Clock',
       icon: 'clock',
       build: ({ now, settings }) => {
-        let h = now.getHours();
-        const ampm = h >= 12 ? 'PM' : 'AM';
-        h = h % 12 || 12;
-        return {
-          label: '',
-          value: `${h}:${String(now.getMinutes()).padStart(2, '0')}`,
-          unit: ampm,
-          sub: null,
-          wide: true,
-        };
+        const t = hhmm(now, settings);
+        return { label: '', value: t.time, unit: t.suffix, sub: null, wide: true };
       },
     },
     {
@@ -232,14 +240,176 @@
         return { label: '', value: w.place.split(',')[0].trim(), unit: '', wide: true };
       },
     },
+
+    /* ---- derived from data already being read, so free to add ---- */
+    {
+      id: 'clockSeconds',
+      label: 'Clock with seconds',
+      icon: 'clock',
+      build: ({ now, settings }) => {
+        const t = hhmm(now, settings);
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        return { label: '', value: `${t.time}:${ss}`, unit: t.suffix, wide: true };
+      },
+    },
+    {
+      id: 'uptime',
+      label: 'Uptime',
+      icon: 'power',
+      build: ({ sensors }) => {
+        if (!sensors || sensors.uptimeSec == null) return null;
+        const total = Math.floor(sensors.uptimeSec);
+        const days = Math.floor(total / 86400);
+        const hours = Math.floor((total % 86400) / 3600);
+        const mins = Math.floor((total % 3600) / 60);
+        // Days matter once there are any; below that minutes are the story.
+        return days > 0
+          ? { label: 'UP', value: `${days}d ${hours}h`, unit: '' }
+          : { label: 'UP', value: `${hours}h ${mins}m`, unit: '' };
+      },
+    },
+    {
+      id: 'cpuClock',
+      requires: 'lhm',
+      label: 'CPU clock',
+      icon: 'cpu',
+      build: ({ sensors }) => {
+        if (!sensors || sensors.cpu.clockMHz == null) return null;
+        return {
+          label: 'CPU',
+          value: (sensors.cpu.clockMHz / 1000).toFixed(2),
+          unit: 'GHz',
+        };
+      },
+    },
+    {
+      id: 'gpuMemory',
+      requires: 'gpu',
+      label: 'GPU memory',
+      icon: 'gpu',
+      build: ({ sensors }) => {
+        if (!sensors.gpu || sensors.gpu.memTotalMB == null) return null;
+        const pct = (sensors.gpu.memUsedMB / sensors.gpu.memTotalMB) * 100;
+        return {
+          label: 'VRAM',
+          value: n(pct),
+          unit: '%',
+          sub: `${n(sensors.gpu.memUsedMB / 1024, 1)} / ${n(sensors.gpu.memTotalMB / 1024, 1)} GB`,
+          level: pct,
+          warn: 85,
+          hot: 95,
+        };
+      },
+    },
+    {
+      id: 'ramFree',
+      label: 'Memory free',
+      icon: 'memory',
+      build: ({ sensors }) => {
+        if (!sensors || sensors.memory.freeGB == null) return null;
+        return { label: 'FREE', value: n(sensors.memory.freeGB, 1), unit: 'GB' };
+      },
+    },
+    {
+      id: 'diskFree',
+      label: 'Disk free',
+      icon: 'disk',
+      build: ({ sensors }) => {
+        if (!sensors.disk || sensors.disk.freeGB == null) return null;
+        return { label: 'FREE', value: n(sensors.disk.freeGB), unit: 'GB' };
+      },
+    },
+    {
+      id: 'netDown',
+      requires: 'lhm',
+      label: 'Network down',
+      icon: 'power',
+      build: ({ sensors }) => {
+        const net = sensors && sensors.network;
+        if (!net || net.downKBs == null) return null;
+        return net.downKBs >= 1024
+          ? { label: 'DOWN', value: n(net.downKBs / 1024, 1), unit: 'MB/s' }
+          : { label: 'DOWN', value: n(net.downKBs), unit: 'KB/s' };
+      },
+    },
+    {
+      id: 'netUp',
+      requires: 'lhm',
+      label: 'Network up',
+      icon: 'power',
+      build: ({ sensors }) => {
+        const net = sensors && sensors.network;
+        if (!net || net.upKBs == null) return null;
+        return net.upKBs >= 1024
+          ? { label: 'UP', value: n(net.upKBs / 1024, 1), unit: 'MB/s' }
+          : { label: 'UP', value: n(net.upKBs), unit: 'KB/s' };
+      },
+    },
+    {
+      id: 'cpuName',
+      label: 'CPU name',
+      icon: 'cpu',
+      build: ({ sensors }) => {
+        if (!sensors || !sensors.cpu.model) return null;
+        // Strip the marketing noise; the panel has no room for it.
+        const short = sensors.cpu.model
+          .replace(/\((R|TM|r|tm)\)/g, '')
+          .replace(/\s+\d+-Core Processor/i, '')
+          .replace(/\s+CPU\b/i, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        return { label: '', value: short, unit: '', wide: true };
+      },
+    },
+    {
+      id: 'gpuName',
+      requires: 'gpu',
+      label: 'GPU name',
+      icon: 'gpu',
+      build: ({ sensors }) => {
+        if (!sensors.gpu || !sensors.gpu.name) return null;
+        const short = sensors.gpu.name.replace(/^NVIDIA\s+/i, '').trim();
+        return { label: '', value: short, unit: '', wide: true };
+      },
+    },
   ];
 
   const byId = new Map(WIDGETS.map((w) => [w.id, w]));
 
+  /**
+   * Grouping for the settings UI, derived here rather than tagged on every
+   * entry - the id already says which family a widget belongs to, and a second
+   * field per widget would be one more thing to forget when adding one.
+   *
+   * Order is the order the groups appear in the picker.
+   */
+  const GROUPS = [
+    ['Time', ['clock', 'clockSeconds', 'date', 'uptime']],
+    ['CPU', ['cpuTemp', 'cpuLoad', 'cpuClock', 'cpuName']],
+    ['GPU', ['gpuTemp', 'gpuLoad', 'gpuPower', 'gpuMemory', 'gpuName']],
+    ['Memory & storage', ['ram', 'ramFree', 'disk', 'diskFree']],
+    ['Network', ['netDown', 'netUp']],
+    ['Weather', ['weather', 'weatherFeels', 'humidity', 'wind', 'location']],
+  ];
+
+  const groupOf = (id) => {
+    const hit = GROUPS.find(([, ids]) => ids.includes(id));
+    return hit ? hit[0] : 'Other';
+  };
+
   window.WidgetDefs = {
     all: WIDGETS,
     get: (id) => byId.get(id),
-    /** Catalogue for the settings UI: id and label only. */
-    list: () => WIDGETS.map((w) => ({ id: w.id, label: w.label, icon: w.icon, requires: w.requires || null })),
+    /** Catalogue for the settings UI. */
+    list: () =>
+      WIDGETS.map((w) => ({
+        id: w.id,
+        label: w.label,
+        icon: w.icon,
+        requires: w.requires || null,
+        group: groupOf(w.id),
+      })),
+    /** Group names in display order, so the picker needs no ordering logic. */
+    groups: () => GROUPS.map(([name]) => name).concat('Other'),
   };
 })();

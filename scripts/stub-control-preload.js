@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('control', {
     theme: 'default',
     media: { path: '', kind: '', fit: 'cover', loop: true, muted: true },
     units: 'C',
+    appearance: { accent: '#35e0d0', clock24: false },
     overlay: { enabled: true, position: 'bottom', align: 'center', style: 'arc', size: 'medium', widgets: ['clock','cpuTemp','gpuTemp','ram'] },
     maxFps: 8,
     weather: { enabled: true, place: 'Bloomington, Indiana, United States', latitude: 39.16533, longitude: -86.52639 },

@@ -29,6 +29,19 @@ const DEFAULTS = {
   units: 'C',
 
   /**
+   * Look of the panel, applied by every theme rather than baked into each.
+   *
+   * `accent` drives the --accent custom property the shared stylesheet already
+   * uses for gauges, bars and dials, so one value restyles all of them and a
+   * new theme inherits it for free.
+   */
+  appearance: {
+    accent: '#35e0d0',
+    /** 24-hour clock. Affects every clock widget and theme clock. */
+    clock24: false,
+  },
+
+  /**
    * Which readouts a theme shows. CPU temperature has no source yet, so a
    * CPU-only profile still shows usage.
    */

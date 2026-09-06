@@ -71,6 +71,57 @@ function collectTemperatures(node, out = [], depth = 0) {
   return out;
 }
 
+/**
+ * Collect every sensor whose value carries a given unit.
+ *
+ * The tree is already being fetched and almost all of it thrown away, so
+ * clock speeds and network throughput cost nothing extra beyond this walk.
+ * Matching on the unit string is deliberate: LHM's node names vary by board
+ * and driver, but the unit it prints does not.
+ */
+function collectByUnit(node, unit, out = [], depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 12) return out;
+
+  if (typeof node.Text === 'string' && typeof node.Value === 'string' && node.Value.includes(unit)) {
+    const value = parseValue(node.Value);
+    if (value !== null) out.push({ name: node.Text, value });
+  }
+
+  if (Array.isArray(node.Children)) {
+    for (const child of node.Children) collectByUnit(child, unit, out, depth + 1);
+  }
+  return out;
+}
+
+/**
+ * Highest core clock, in MHz.
+ *
+ * The maximum rather than an average: on a boosting CPU the interesting
+ * number is what the fastest core is doing, and averaging across parked cores
+ * produces a figure that matches nothing the user would recognise.
+ */
+function pickCpuClock(node) {
+  const clocks = collectByUnit(node, 'MHz').filter((c) => /core|cpu/i.test(c.name));
+  if (!clocks.length) return null;
+  const top = Math.max(...clocks.map((c) => c.value));
+  // Bus speed is also MHz and is an order of magnitude lower; ignore nonsense.
+  return top > 200 && top < 10000 ? top : null;
+}
+
+/** Network throughput in KB/s, summed across interfaces that are moving data. */
+function pickNetwork(node) {
+  const speeds = collectByUnit(node, 'KB/s');
+  const sum = (re) =>
+    speeds.filter((s) => re.test(s.name)).reduce((total, s) => total + s.value, 0);
+
+  const down = sum(/download|receive|rx\b/i);
+  const up = sum(/upload|send|transmit|tx\b/i);
+  return {
+    downKBs: speeds.length ? down : null,
+    upKBs: speeds.length ? up : null,
+  };
+}
+
 /** Pick the reading that best represents overall CPU temperature. */
 function pickCpuTemp(temps) {
   for (const pattern of CPU_TEMP_PATTERNS) {
@@ -132,11 +183,15 @@ class LibreHardwareMonitor {
     const tree = await fetchTree(this.host, this.port);
     if (!tree) {
       this.available = false;
-      return { cpuTempC: null, available: false };
+      return { cpuTempC: null, cpuClockMHz: null, network: null, available: false };
     }
     this.available = true;
-    const cpuTempC = pickCpuTemp(collectTemperatures(tree));
-    return { cpuTempC, available: true };
+    return {
+      cpuTempC: pickCpuTemp(collectTemperatures(tree)),
+      cpuClockMHz: pickCpuClock(tree),
+      network: pickNetwork(tree),
+      available: true,
+    };
   }
 }
 
@@ -146,6 +201,10 @@ module.exports = {
   DEFAULT_PORT,
   // exported for tests
   parseValue,
+  collectByUnit,
+  pickCpuClock,
+  pickNetwork,
   collectTemperatures,
   pickCpuTemp,
 };
+

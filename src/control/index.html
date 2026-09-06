@@ -101,9 +101,10 @@
             </label>
 
             <div id="overlay-options" hidden>
-              <div class="row">
-                <span class="key">Show</span>
-                <div class="checks" id="widget-list"></div>
+              <!-- Full width: two dozen widgets in six groups need the room. -->
+              <div class="stack">
+                <div class="stack-label">Show</div>
+                <div id="widget-list"></div>
               </div>
               <label class="row">
                 <span class="key">Style</span>
@@ -242,6 +243,30 @@
 
         <!-- ============================== DISPLAY ============================ -->
         <div class="tabpanel" data-panel="display">
+          <fieldset class="group">
+            <legend>Appearance</legend>
+
+            <label class="row">
+              <span class="key">Accent</span>
+              <span class="slider">
+                <input type="color" id="accent" value="#35e0d0" />
+                <output id="accent-out">#35e0d0</output>
+                <button class="btn ghost" id="btn-accent-reset">Reset</button>
+              </span>
+            </label>
+
+            <label class="row check">
+              <input type="checkbox" id="clock24" />
+              <span>24-hour clock</span>
+            </label>
+
+            <p class="hint">
+              The accent colours every gauge, bar and dial across all themes and
+              the widget overlay — one value, because they all read the same
+              custom property. A new theme picks it up for free.
+            </p>
+          </fieldset>
+
           <fieldset class="group">
             <legend>Picture</legend>
 

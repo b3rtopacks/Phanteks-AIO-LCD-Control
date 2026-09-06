@@ -114,7 +114,8 @@
         height: calc(132px * var(--s, 1));
         --ring: calc(14px * var(--s, 1));
         --track: rgba(255, 255, 255, 0.16);
-        --c: #35e0d0;
+        /* Follows the configured accent, so one setting restyles every dial. */
+        --c: var(--accent, #35e0d0);
       }
       .wdial-tile.warn .wdial { --c: #ffc46b; }
       .wdial-tile.hot .wdial { --c: #ff8095; }

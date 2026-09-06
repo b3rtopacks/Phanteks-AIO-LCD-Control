@@ -57,6 +57,11 @@ function render() {
 
   el('lhm-autostart').checked = !!(settings.lhm && settings.lhm.autoStart);
 
+  const appearance = settings.appearance || {};
+  el('accent').value = appearance.accent || '#35e0d0';
+  el('accent-out').value = appearance.accent || '#35e0d0';
+  el('clock24').checked = appearance.clock24 === true;
+
   // The CPU-temperature controls are only worth showing if CPU is on display.
   const cpuOff = !settings.sensors.cpu;
   el('cpu-temp-note').hidden = cpuOff;
@@ -82,47 +87,83 @@ function renderWidgetPicker() {
 
   const chosen = new Set(overlay.widgets || []);
   const list = el('widget-list');
-  const catalogue = (window.WidgetDefs && window.WidgetDefs.list()) || [];
+  const defs = window.WidgetDefs;
+  const catalogue = (defs && defs.list()) || [];
 
-  list.replaceChildren(
-    ...catalogue.map((w) => {
-      const label = document.createElement('label');
-      label.className = 'check';
+  /** One checkbox, annotated when its source is missing. */
+  const buildCheckbox = (w) => {
+    const label = document.createElement('label');
+    label.className = 'check';
 
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.checked = chosen.has(w.id);
-      box.addEventListener('change', () => {
-        // Rebuild from the catalogue so on-screen order stays stable no matter
-        // which order the boxes were ticked in.
-        const next = catalogue
-          .map((c) => c.id)
-          .filter((id) => (id === w.id ? box.checked : chosen.has(id)));
-        patch({ overlay: { ...settings.overlay, widgets: next } });
-      });
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = chosen.has(w.id);
+    box.addEventListener('change', () => {
+      // Rebuild from the catalogue so on-screen order stays stable no matter
+      // which order the boxes were ticked in.
+      const next = catalogue
+        .map((c) => c.id)
+        .filter((id) => (id === w.id ? box.checked : chosen.has(id)));
+      patch({ overlay: { ...settings.overlay, widgets: next } });
+    });
 
-      const text = document.createElement('span');
-      text.textContent = w.label;
+    const text = document.createElement('span');
+    text.textContent = w.label;
 
-      /*
-       * A widget whose source is missing draws nothing - build() returns null
-       * and renderWidgetBar skips it, which keeps the row tidy but is baffling
-       * from this side: you tick Weather, and nothing appears on the panel.
-       * So say why, here, next to the box.
-       */
-      const why = unmetRequirement(w.requires);
-      if (why) {
-        label.classList.add('inactive');
-        const note = document.createElement('em');
-        note.className = 'why';
-        note.textContent = why;
-        text.append(note);
-      }
+    /*
+     * A widget whose source is missing draws nothing - build() returns null
+     * and renderWidgetBar skips it, which keeps the row tidy but is baffling
+     * from this side: you tick Weather, and nothing appears on the panel.
+     * So say why, here, next to the box.
+     */
+    const why = unmetRequirement(w.requires);
+    if (why) {
+      label.classList.add('inactive');
+      const note = document.createElement('em');
+      note.className = 'why';
+      note.textContent = why;
+      text.append(note);
+    }
 
-      label.append(box, text);
-      return label;
-    })
-  );
+    label.append(box, text);
+    return label;
+  };
+
+  /*
+   * Grouped, because the catalogue has outgrown a flat list - two dozen
+   * checkboxes in one run is a wall, and the families (CPU, GPU, Weather) are
+   * how anyone actually looks for one. Grouping comes from the catalogue, so
+   * adding a widget files itself.
+   */
+  const sections = [];
+  for (const groupName of (defs && defs.groups()) || []) {
+    const members = catalogue.filter((w) => w.group === groupName);
+    if (!members.length) continue;
+
+    const section = document.createElement('div');
+    section.className = 'wgroup';
+
+    const heading = document.createElement('div');
+    heading.className = 'wgroup-name';
+    heading.textContent = groupName;
+
+    const boxes = document.createElement('div');
+    boxes.className = 'wgroup-items';
+    boxes.append(...members.map(buildCheckbox));
+
+    // How many of this group are on, so a collapsed glance still informs.
+    const count = members.filter((w) => chosen.has(w.id)).length;
+    if (count) {
+      const badge = document.createElement('span');
+      badge.className = 'wgroup-count';
+      badge.textContent = String(count);
+      heading.appendChild(badge);
+    }
+
+    section.append(heading, boxes);
+    sections.push(section);
+  }
+  list.replaceChildren(...sections);
 }
 
 /** Fill the preset list, keeping the current selection where possible. */
@@ -434,6 +475,25 @@ function wire() {
 
   el('lhm-autostart').addEventListener('change', (e) =>
     patch({ lhm: { ...settings.lhm, autoStart: e.target.checked } })
+  );
+
+  /*
+   * Accent writes on 'change' rather than 'input'. A colour picker fires
+   * 'input' continuously while the user drags, and each one is a settings
+   * write plus a push to the panel - the output beside it updates live so the
+   * choice is still visible while dragging.
+   */
+  el('accent').addEventListener('input', () => {
+    el('accent-out').value = el('accent').value;
+  });
+  el('accent').addEventListener('change', (e) =>
+    patch({ appearance: { ...settings.appearance, accent: e.target.value } })
+  );
+  el('btn-accent-reset').addEventListener('click', () =>
+    patch({ appearance: { ...settings.appearance, accent: '#35e0d0' } })
+  );
+  el('clock24').addEventListener('change', (e) =>
+    patch({ appearance: { ...settings.appearance, clock24: e.target.checked } })
   );
 
   el('auto-start').addEventListener('change', (e) => patch({ autoStart: e.target.checked }));

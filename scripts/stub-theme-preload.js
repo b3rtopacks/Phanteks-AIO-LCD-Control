@@ -15,6 +15,7 @@ const SETTINGS = {
     muted: true,
   },
   units: 'C',
+  appearance: { accent: process.env.AIO_STUB_ACCENT || '#35e0d0', clock24: process.env.AIO_STUB_CLOCK24 === '1' },
   sensors: { cpu: true, gpu: true, memory: true, disk: true },
   overlay: {
     enabled: true,
