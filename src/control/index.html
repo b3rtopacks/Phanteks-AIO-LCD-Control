@@ -294,6 +294,39 @@
           </fieldset>
 
           <fieldset class="group">
+            <legend>Rest mode</legend>
+
+            <label class="row check">
+              <input type="checkbox" id="sleep-enabled" />
+              <span>Switch the panel off when idle</span>
+            </label>
+
+            <div id="sleep-options" hidden>
+              <label class="row check">
+                <input type="checkbox" id="sleep-follow" />
+                <span>Follow Windows' display timeout</span>
+              </label>
+
+              <label class="row" id="sleep-after-row">
+                <span class="key">Sleep after</span>
+                <span class="slider">
+                  <input type="range" id="sleep-after" min="1" max="60" step="1" />
+                  <output id="sleep-after-out">10</output>
+                  <span class="unit-label">min</span>
+                </span>
+              </label>
+            </div>
+
+            <p class="hint">
+              Really switches the backlight off — the panel has a power bit, so
+              this is not a black picture — and stops streaming frames at a
+              screen nobody is looking at. It wakes on any input, and on
+              unlock or resume from sleep. Following Windows keeps the panel on
+              the same schedule as your monitors rather than a competing one.
+            </p>
+          </fieldset>
+
+          <fieldset class="group">
             <legend>Picture</legend>
 
             <label class="row">

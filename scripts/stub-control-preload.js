@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('control', {
     theme: 'default',
     media: { path: '', kind: '', fit: 'cover', loop: true, muted: true },
     units: 'C',
+    sleep: { enabled: true, followSystem: true, afterMinutes: 10 },
     appearance: { accent: '#35e0d0', clock24: false },
     overlay: { enabled: true, position: 'bottom', align: 'center', style: 'arc', size: 'medium', widgets: ['clock','cpuTemp','gpuTemp','ram'] },
     maxFps: 8,

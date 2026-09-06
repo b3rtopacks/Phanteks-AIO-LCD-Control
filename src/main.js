@@ -20,7 +20,7 @@
 const path = require('path');
 const fs = require('fs');
 const {
-  app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell,
+  app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, powerMonitor,
 } = require('electron');
 const { LcdDisplay, WIDTH, HEIGHT } = require('./display');
 const { Sensors } = require('./sensors');
@@ -364,7 +364,7 @@ async function reopenDevice(reason, { reload = true } = {}) {
 
 function watchdog() {
   // Native playback is meant to be silent - the panel is doing the work.
-  if (nativeVideoActive) return;
+  if (nativeVideoActive || asleep) return;
 
   /*
    * No device at all.
@@ -1057,10 +1057,139 @@ function broadcastStatus() {
     effectiveFps: effectiveFps().toFixed(1),
     hasGpu: lastReading ? !!lastReading.gpu : null,
     requestedFps: settings.values.maxFps,
+    asleep,
     lhmState: lhmLauncher ? lhmLauncher.state : 'idle',
     lhmFound: lhmLauncher ? !!lhmLauncher.find(settings.values.lhm.path) : false,
     nativeVideo: nativeVideoActive,
   });
+}
+
+/* --------------------------------------------------------------- rest mode */
+
+/**
+ * Switch the panel off when nobody is there.
+ *
+ * The config packet carries a power bit, so this really does darken the
+ * backlight rather than painting black - and it stops us streaming frames at a
+ * screen nobody is looking at, which is most of the day for a panel inside a
+ * case.
+ *
+ * Idle is measured with powerMonitor.getSystemIdleTime(), the same signal
+ * Windows uses for its own display timeout, so "follow the system" lines the
+ * two up instead of running a second competing schedule.
+ */
+let asleep = false;
+let sleepTimer = null;
+let systemIdleSecCache = { value: null, at: 0 };
+
+const SLEEP_POLL_MS = 15000;
+const SYSTEM_TIMEOUT_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Windows' own display-off timeout, in seconds. Null when it never turns the
+ * display off, or when powercfg cannot be read.
+ *
+ * Cached: this shells out, and the setting changes about as often as someone
+ * opens the power control panel.
+ */
+function systemDisplayTimeoutSec() {
+  if (systemIdleSecCache.value !== null && Date.now() - systemIdleSecCache.at < SYSTEM_TIMEOUT_TTL_MS) {
+    return systemIdleSecCache.value;
+  }
+  let seconds = null;
+  try {
+    const out = require('child_process').execFileSync(
+      'powercfg',
+      ['/query', 'SCHEME_CURRENT', 'SUB_VIDEO', 'VIDEOIDLE'],
+      { encoding: 'utf8', timeout: 4000, windowsHide: true }
+    );
+    const m = out.match(/Current AC Power Setting Index:\s*(0x[0-9a-f]+)/i);
+    if (m) {
+      const value = parseInt(m[1], 16);
+      // 0 means "never", which is not a timeout we can follow.
+      seconds = value > 0 ? value : null;
+    }
+  } catch {
+    seconds = null; // not readable; fall back to the manual setting
+  }
+  systemIdleSecCache = { value: seconds, at: Date.now() };
+  return seconds;
+}
+
+/** Seconds of idleness before the panel sleeps, or null to never sleep. */
+function sleepAfterSec() {
+  const cfg = settings.values.sleep || {};
+  if (!cfg.enabled) return null;
+  if (cfg.followSystem) {
+    const system = systemDisplayTimeoutSec();
+    // If Windows never blanks the display, neither do we.
+    return system;
+  }
+  return Math.max(1, Number(cfg.afterMinutes) || 10) * 60;
+}
+
+async function sleepPanel(reason) {
+  if (asleep || !display) return;
+  asleep = true;
+  setPainting(false);
+  try {
+    await display.configure({ power: 0 });
+    logToFile(`rest: panel off (${reason})`);
+  } catch (err) {
+    noteError('Could not switch the panel off: ' + err.message, 'panel');
+  }
+  broadcastStatus();
+}
+
+async function wakePanel(reason) {
+  if (!asleep) return;
+  asleep = false;
+  try {
+    if (display) {
+      await display.configure({ power: 1 });
+      // The panel was powered down: whatever it was composing is gone, so the
+      // content has to be re-established rather than resumed.
+      display.invalidateLayout();
+    }
+    setPainting(true);
+    loadContent();
+    logToFile(`rest: panel on (${reason})`);
+  } catch (err) {
+    noteError('Could not wake the panel: ' + err.message, 'panel');
+  }
+  broadcastStatus();
+}
+
+function checkIdle() {
+  if (!display) return;
+  const after = sleepAfterSec();
+
+  if (after === null) {
+    // Rest mode off, or the system never blanks: make sure we are not stuck
+    // asleep from a previous setting.
+    if (asleep) void wakePanel('rest mode disabled');
+    return;
+  }
+
+  let idle = 0;
+  try {
+    idle = powerMonitor.getSystemIdleTime();
+  } catch {
+    return; // unavailable on this platform; leave the panel alone
+  }
+
+  if (!asleep && idle >= after) void sleepPanel(`idle ${idle}s`);
+  else if (asleep && idle < after) void wakePanel('activity');
+}
+
+function startRestMode() {
+  sleepTimer = setInterval(checkIdle, SLEEP_POLL_MS);
+
+  // Sleeping and locking are unambiguous - do not wait for the idle poll.
+  powerMonitor.on('suspend', () => void sleepPanel('system suspend'));
+  powerMonitor.on('lock-screen', () => void sleepPanel('screen locked'));
+  powerMonitor.on('resume', () => void wakePanel('system resume'));
+  powerMonitor.on('unlock-screen', () => void wakePanel('screen unlocked'));
 }
 
 /* ------------------------------------------------------------------ sensors */
@@ -1411,6 +1540,7 @@ if (!app.requestSingleInstanceLock()) {
     await startSensorLoop();
     statusTimer = setInterval(broadcastStatus, STATUS_INTERVAL_MS);
     watchdogTimer = setInterval(watchdog, WATCHDOG_INTERVAL_MS);
+    startRestMode();
   });
 }
 
@@ -1423,6 +1553,7 @@ function shutdown() {
   if (sensorTimer) clearInterval(sensorTimer);
   if (statusTimer) clearInterval(statusTimer);
   if (watchdogTimer) clearInterval(watchdogTimer);
+  if (sleepTimer) clearInterval(sleepTimer);
   if (display) {
     try {
       display.close();

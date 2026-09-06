@@ -82,6 +82,15 @@ function render() {
 
   el('lhm-autostart').checked = !!(settings.lhm && settings.lhm.autoStart);
 
+  const sleep = settings.sleep || {};
+  el('sleep-enabled').checked = sleep.enabled !== false;
+  el('sleep-options').hidden = sleep.enabled === false;
+  el('sleep-follow').checked = sleep.followSystem !== false;
+  el('sleep-after').value = sleep.afterMinutes || 10;
+  el('sleep-after-out').value = sleep.afterMinutes || 10;
+  // The manual timeout is meaningless while following the system's.
+  el('sleep-after-row').hidden = sleep.followSystem !== false;
+
   const appearance = settings.appearance || {};
   el('accent').value = appearance.accent || '#35e0d0';
   el('accent-out').value = appearance.accent || '#35e0d0';
@@ -541,6 +550,19 @@ function wire() {
     patch({ appearance: { ...settings.appearance, clock24: e.target.checked } })
   );
 
+  el('sleep-enabled').addEventListener('change', (e) =>
+    patch({ sleep: { ...settings.sleep, enabled: e.target.checked } })
+  );
+  el('sleep-follow').addEventListener('change', (e) =>
+    patch({ sleep: { ...settings.sleep, followSystem: e.target.checked } })
+  );
+  el('sleep-after').addEventListener('input', () => {
+    el('sleep-after-out').value = el('sleep-after').value;
+  });
+  el('sleep-after').addEventListener('change', (e) =>
+    patch({ sleep: { ...settings.sleep, afterMinutes: Number(e.target.value) } })
+  );
+
   el('auto-start').addEventListener('change', (e) => patch({ autoStart: e.target.checked }));
   el('start-min').addEventListener('change', (e) =>
     patch({ startMinimised: e.target.checked })
@@ -612,6 +634,14 @@ window.control.onStatus((status) => {
   const dot = el('status-dot');
   dot.classList.toggle('ok', status.connected && !status.error);
   dot.classList.toggle('err', !!status.error);
+
+  if (status.asleep) {
+    // Say so plainly: a dark panel and a broken panel look identical.
+    el('status-text').textContent = 'Panel asleep — resting';
+    el('preview-meta').textContent = '';
+    el('info-fps').textContent = 'asleep';
+    return;
+  }
 
   if (status.videoError) {
     // Native playback failed and we fell back to streaming; say so rather than

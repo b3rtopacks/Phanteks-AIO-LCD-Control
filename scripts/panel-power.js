@@ -1,0 +1,19 @@
+"use strict";
+/* Does the power bit really darken the panel? Off for 6s, then back on. */
+const { LcdDisplay } = require("../src/display");
+const wait = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const d = new LcdDisplay(); d.open();
+  await d.configure({ brightness: 100, flipped: false });
+  console.log("panel on, normal brightness - holding 3s");
+  await wait(3000);
+  await d.configure({ power: 0 });
+  console.log("POWER OFF sent - panel should go dark for 6s");
+  await wait(6000);
+  await d.configure({ power: 1 });
+  d.invalidateLayout();
+  console.log("POWER ON sent - panel should light again");
+  await wait(3000);
+  d.close();
+  console.log("done");
+})().catch(e => { console.log("FAILED:", e.message.split("\n")[0]); process.exit(1); });

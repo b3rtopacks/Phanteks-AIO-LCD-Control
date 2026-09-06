@@ -135,6 +135,23 @@ const DEFAULTS = {
     path: '',
   },
 
+  /**
+   * Rest mode: switch the panel off when you are not there.
+   *
+   * The panel has a power bit in its config packet, so this genuinely turns
+   * the backlight off rather than just showing black - and it stops us
+   * streaming frames to a screen nobody is looking at.
+   *
+   * `followSystem` reads Windows' own display-off timeout so the panel goes
+   * dark with the monitors instead of on a second, competing schedule.
+   */
+  sleep: {
+    enabled: true,
+    followSystem: true,
+    /** Used only when followSystem is off. */
+    afterMinutes: 10,
+  },
+
   startMinimised: false,
   autoStart: false,
 

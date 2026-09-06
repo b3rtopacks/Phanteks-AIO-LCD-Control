@@ -469,3 +469,12 @@ input[type="color"] {
   text-align: center;
 }
 .tab.active .tab-badge { background: #04211f; color: var(--accent); }
+/*
+ * display:flex on .row and .check beats the [hidden] attribute, so anything
+ * hidden by script stayed visible - the CPU-temperature rows and the sleep
+ * timeout among them. Say it explicitly, as panel.css already does for cards.
+ */
+.row[hidden],
+.check[hidden],
+.stack[hidden],
+.file-row[hidden] { display: none !important; }
