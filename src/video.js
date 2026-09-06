@@ -117,13 +117,29 @@ function chooseBitrateKbps(durationSeconds) {
  * @returns {Promise<string>} path to the transcoded MP4
  */
 async function transcodeForPanel(input, options, onProgress) {
-  const { width, height, fit = 'cover', cacheBase } = options;
+  const { width, height, fit = 'cover', cacheBase, signal } = options;
 
   const out = path.join(cacheDir(cacheBase), `${cacheKey(input, width, height)}-${fit}.mp4`);
   if (fs.existsSync(out) && fs.statSync(out).size > 0) {
     if (onProgress) onProgress(1);
     return out; // already converted
   }
+
+  /*
+   * Encode to a temporary name and rename on success.
+   *
+   * ffmpeg used to write straight to the cache path, so a transcode that was
+   * killed - or that died with the app - left a TRUNCATED mp4 sitting where a
+   * finished one should be. The existence check above would then hand that
+   * back forever as "already converted", and the only way out was clearing the
+   * cache by hand. A rename is atomic, so the cache only ever holds whole
+   * files.
+   *
+   * The .mp4 suffix has to stay LAST: ffmpeg picks its container from the file
+   * extension, and a name ending .partial fails outright with
+   * "Error opening output files: Invalid argument".
+   */
+  const temp = `${out.slice(0, -4)}.${process.pid}.partial.mp4`;
 
   assertFfmpegUsable();
 
@@ -152,48 +168,111 @@ async function transcodeForPanel(input, options, onProgress) {
     '-bufsize', `${kbps * 2}k`,
     '-r', String(fps),
     '-movflags', '+faststart',
-    out,
+    '-y', // overwrite a stale partial from a previous crashed run
+    temp,
   ];
 
-  await new Promise((resolve, reject) => {
-    const proc = spawn(ffmpegPath(), args, { windowsHide: true });
-    let stderr = '';
+  try {
+    await encode(args, { signal, onProgress, duration: info.duration });
+  } catch (err) {
+    // Never leave the partial behind, aborted or failed. It cannot be mistaken
+    // for a finished clip - the name does not match what the cache looks up -
+    // but it is still a large file nobody asked for.
+    //
+    // Retried once: on Windows the killed ffmpeg has usually not released the
+    // handle yet at this instant, so the first unlink loses a race with it.
+    removePartial(temp);
+    throw err;
+  }
 
-    proc.stderr.on('data', (chunk) => {
-      const text = chunk.toString();
-      stderr += text;
-      if (stderr.length > 8000) stderr = stderr.slice(-4000);
+  if (!fs.existsSync(temp)) throw new Error('Transcode produced no output.');
 
-      if (onProgress && info.duration) {
-        const m = text.match(/time=(\d{2}):(\d{2}):(\d{2})\.(\d{2})/);
-        if (m) {
-          const secs = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 100;
-          onProgress(Math.max(0, Math.min(1, secs / info.duration)));
-        }
-      }
-    });
-
-    proc.on('error', reject);
-    proc.on('close', (code) =>
-      code === 0
-        ? resolve()
-        : reject(new Error(`ffmpeg exited with ${code}: ${stderr.split('\n').slice(-3).join(' ')}`))
-    );
-  });
-
-  if (!fs.existsSync(out)) throw new Error('Transcode produced no output.');
-
-  const size = fs.statSync(out).size;
+  const size = fs.statSync(temp).size;
   if (size > P.VIDEO_MAX_BYTES) {
-    fs.unlinkSync(out);
+    fs.unlinkSync(temp);
     throw new Error(
       `Converted clip is ${(size / 1048576).toFixed(1)}MB, over the panel's ` +
         `${(P.VIDEO_MAX_BYTES / 1048576).toFixed(0)}MB limit. Try a shorter clip.`
     );
   }
 
+  // Only now does it become the cached file. Atomic, so a reader never sees
+  // a half-written clip.
+  fs.renameSync(temp, out);
+
   if (onProgress) onProgress(1);
   return out;
+}
+
+/**
+ * Delete a partial transcode, retrying once.
+ *
+ * The killed encoder often still holds the handle when we get here, so the
+ * immediate unlink fails. A single delayed retry clears it; if even that
+ * loses, clearCache sweeps partials and the file is harmless meanwhile.
+ */
+function removePartial(temp) {
+  const attempt = () => {
+    try {
+      if (fs.existsSync(temp)) fs.unlinkSync(temp);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (attempt()) return;
+  setTimeout(attempt, 750).unref?.();
+}
+
+/** Run ffmpeg, killable via `signal`, reporting progress from its stderr. */
+function encode(args, { signal, onProgress, duration }) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(ffmpegPath(), args, { windowsHide: true });
+    let stderr = '';
+
+    /*
+     * Kill ffmpeg when the job is superseded.
+     *
+     * Without this an abandoned transcode ran to completion anyway: clicking
+     * through five wallpapers left five encoders competing for the CPU, and
+     * one was still going at 147 seconds of CPU time for a clip chosen and
+     * discarded minutes earlier.
+     */
+    const onAbort = () => {
+      proc.kill();
+      const err = new Error('Transcode superseded.');
+      err.aborted = true;
+      reject(err);
+    };
+    if (signal) {
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    proc.stderr.on('data', (chunk) => {
+      const text = chunk.toString();
+      stderr += text;
+      if (stderr.length > 8000) stderr = stderr.slice(-4000);
+
+      if (onProgress && duration) {
+        const m = text.match(/time=(\d{2}):(\d{2}):(\d{2})\.(\d{2})/);
+        if (m) {
+          const secs = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 100;
+          onProgress(Math.max(0, Math.min(1, secs / duration)));
+        }
+      }
+    });
+
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      if (code === 0) resolve();
+      else reject(new Error(`ffmpeg exited with ${code}: ${stderr.split('\n').slice(-3).join(' ')}`));
+    });
+  });
 }
 
 /**
@@ -210,6 +289,7 @@ function clearCache(base) {
   const dir = cacheDir(base);
   let removed = 0;
   let bytes = 0;
+  // Partials included: they are the whole reason this exists.
   for (const name of fs.readdirSync(dir)) {
     const file = path.join(dir, name);
     try {

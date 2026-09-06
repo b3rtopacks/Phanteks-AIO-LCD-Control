@@ -111,6 +111,15 @@ let videoJob = 0;
 let videoUpload = Promise.resolve();
 
 /**
+ * Cancels the transcode of a superseded job.
+ *
+ * Abandoning the promise was not enough: ffmpeg carried on encoding a clip
+ * nobody wanted. Clicking through five wallpapers left five encoders
+ * competing, one of them still running minutes after being discarded.
+ */
+let transcodeAbort = null;
+
+/**
  * Why native playback failed, kept until the content changes. Per-frame errors
  * clear on the next good frame, so a fallback to streaming would otherwise be
  * completely silent - which is exactly how a broken ffmpeg path went unnoticed.
@@ -730,6 +739,11 @@ async function applyContent() {
   const { mode, media } = settings.values;
   const job = ++videoJob; // supersedes any transcode still running
 
+  // Actually stop the previous encoder, rather than just ignoring its result.
+  if (transcodeAbort) transcodeAbort.abort();
+  const abort = new AbortController();
+  transcodeAbort = abort;
+
   videoError = null;
   // Readouts must be drawn onto frames we render, so they are incompatible
   // with handing playback to the panel's decoder. Overlay therefore forces the
@@ -768,6 +782,7 @@ async function applyContent() {
         height: HEIGHT,
         fit: media.fit,
         cacheBase: app.getPath('userData'),
+        signal: abort.signal,
       },
       (progress) => {
         if (job !== videoJob) return;
@@ -815,6 +830,7 @@ async function applyContent() {
     console.log(`Native playback started (${(mp4.length / 1048576).toFixed(1)} MB).`);
   } catch (err) {
     console.error('Native video failed:', err.message);
+    if (err && err.aborted) return; // superseded on purpose; not a fault
     noteError('Native video failed: ' + err.message, 'video');
     videoError = err.message;
     setVideoStatus(null);
