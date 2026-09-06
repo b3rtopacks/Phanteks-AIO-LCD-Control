@@ -39,6 +39,10 @@ contextBridge.exposeInMainWorld('control', {
   /** Drop cached transcodes, then re-apply the current content. */
   clearVideoCache: () => ipcRenderer.invoke('panel:clearCache'),
 
+  /** Wallpaper Engine wallpapers found in Steam's workshop folder. */
+  listWallpapers: () => ipcRenderer.invoke('we:list'),
+  applyWallpaper: (id) => ipcRenderer.invoke('we:apply', id),
+
   /** Motherboard RGB (MSI Mystic Light over USB HID). */
   rgbRead: () => ipcRenderer.invoke('rgb:read'),
   rgbApply: (hex, zone) => ipcRenderer.invoke('rgb:apply', hex, zone),

@@ -29,6 +29,7 @@ const { Settings } = require('./settings');
 const { transcodeForPanel, isPlayable, clearCache } = require('./video');
 const { Weather, geocode, placeLabel } = require('./weather');
 const { MysticLight } = require('./rgb');
+const wallpaperEngine = require('./wallpaper-engine');
 
 const THEMES_DIR = path.join(__dirname, '..', 'themes');
 const ICON_PATH = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -641,7 +642,18 @@ function sendPreview(source) {
 
 /** Absolute path of the page the offscreen window should show. */
 function contentPage() {
-  const { mode, theme } = settings.values;
+  const { mode, theme, web } = settings.values;
+
+  /*
+   * A web wallpaper is somebody else's index.html on disk, loaded into the
+   * same offscreen renderer a theme uses - because that is all a theme is.
+   * The path is only ever one this app found by scanning Steam's workshop
+   * folder or one the user picked, never a URL, so nothing remote is loaded.
+   */
+  if (mode === 'web' && web && web.path && fs.existsSync(web.path)) {
+    return web.path;
+  }
+
   const name = mode === 'media' ? 'media' : theme || 'default';
   const candidate = path.join(THEMES_DIR, name, 'index.html');
   if (fs.existsSync(candidate)) return candidate;
@@ -1175,6 +1187,47 @@ function registerIpc() {
     const result = mysticLight.apply(hex, Number.isFinite(only) ? only : null);
     if (!result.ok) logToFile(`rgb apply failed: ${result.error}`);
     return result;
+  });
+
+  /*
+   * Wallpaper Engine's subscribed wallpapers, read straight from Steam's
+   * workshop folder. Read-only; nothing is written to Steam's directories and
+   * Wallpaper Engine itself is never launched or talked to.
+   */
+  ipcMain.handle('we:list', () => {
+    try {
+      return { ok: true, installed: wallpaperEngine.installed(), items: wallpaperEngine.list() };
+    } catch (err) {
+      logToFile('wallpaper engine scan failed: ' + err.message);
+      return { ok: false, error: err.message, items: [] };
+    }
+  });
+
+  /**
+   * Put a wallpaper on the panel.
+   *
+   * Video goes through the ordinary media path so it gets native playback;
+   * web becomes mode 'web', which loads the page in the offscreen renderer.
+   * The path is checked against the scan rather than trusted from the
+   * renderer - the control window should not be able to name an arbitrary
+   * file for the main process to load.
+   */
+  ipcMain.handle('we:apply', async (_event, id) => {
+    const item = wallpaperEngine.list().find((w) => w.id === id);
+    if (!item) return { ok: false, error: 'That wallpaper is no longer there.' };
+    if (!item.supported) return { ok: false, error: item.why || 'Not supported.' };
+
+    const before = JSON.parse(JSON.stringify(settings.values));
+    const after =
+      item.kind === 'web'
+        ? settings.update({ mode: 'web', web: { path: item.file, title: item.title } })
+        : settings.update({
+            mode: 'media',
+            media: { ...settings.values.media, path: item.file },
+          });
+
+    await applySettings(before, after);
+    return { ok: true, kind: item.kind, title: item.title };
   });
 
   ipcMain.handle('presets:save', (_event, name) => settings.savePreset(name));

@@ -19,8 +19,10 @@ let lastStatus = null;
 function applyModeUI(mode) {
   el('mode-theme').classList.toggle('active', mode === 'theme');
   el('mode-media').classList.toggle('active', mode === 'media');
+  el('mode-web').classList.toggle('active', mode === 'web');
   el('panel-theme').hidden = mode !== 'theme';
   el('panel-media').hidden = mode !== 'media';
+  el('panel-web').hidden = mode !== 'web';
 }
 
 function applyUnitUI(units) {
@@ -660,7 +662,107 @@ window.control.onPreview((dataUrl) => {
   wire();
   wireTabs();
   wireRgb();
+  wireWallpapers();
 })();
+
+/* ---------- Wallpaper Engine ---------- */
+
+/**
+ * Scanned once and cached, because the scan reads dozens of project.json files
+ * off disk and the list does not change while the window is open.
+ */
+let wallpapers = null;
+
+async function renderWallpapers({ rescan = false } = {}) {
+  const state = el('we-state');
+  const list = el('we-list');
+  if (!state || !list) return;
+
+  if (!wallpapers || rescan) {
+    state.textContent = 'Scanning…';
+    state.className = 'state';
+    wallpapers = await window.control.listWallpapers();
+  }
+
+  const items = (wallpapers && wallpapers.items) || [];
+  const usable = items.filter((w) => w.supported);
+
+  if (!items.length) {
+    state.textContent = wallpapers && wallpapers.installed
+      ? 'No wallpapers subscribed'
+      : 'Wallpaper Engine not found';
+    state.className = 'state warn';
+    list.replaceChildren();
+    return;
+  }
+
+  // Lead with what is usable; the total is context for why the list is shorter
+  // than their library, which is otherwise the obvious "where did they go?".
+  state.textContent = `${usable.length} usable of ${items.length}`;
+  state.className = usable.length ? 'state ok' : 'state warn';
+
+  const current = (settings.media && settings.media.path) || (settings.web && settings.web.path);
+
+  list.replaceChildren(
+    ...items.map((w) => {
+      const card = document.createElement('button');
+      card.className = 'wp' + (w.supported ? '' : ' unsupported');
+      card.disabled = !w.supported;
+      if (w.supported && current && w.file === current) card.classList.add('on');
+      card.title = w.supported
+        ? `${w.title}\n${w.kind}${w.sizeMB != null ? ` · ${w.sizeMB} MB` : ''}`
+        : `${w.title}\n${w.why}`;
+
+      if (w.preview) {
+        const img = document.createElement('img');
+        // file:// is fine here: these are local paths this app scanned itself.
+        img.src = `file:///${w.preview.replace(/\\/g, '/')}`;
+        img.loading = 'lazy';
+        card.appendChild(img);
+      } else {
+        card.appendChild(document.createElement('span')).className = 'wp-noimg';
+      }
+
+      const name = document.createElement('span');
+      name.className = 'wp-name';
+      name.textContent = w.title;
+
+      const badge = document.createElement('span');
+      badge.className = `wp-kind ${w.kind}`;
+      badge.textContent = w.kind;
+
+      card.append(name, badge);
+
+      if (w.supported) {
+        card.addEventListener('click', async () => {
+          card.classList.add('busy');
+          const result = await window.control.applyWallpaper(w.id);
+          card.classList.remove('busy');
+          if (result && result.ok) {
+            settings = await window.control.getSettings();
+            render();
+            renderWallpapers();
+          } else {
+            state.textContent = (result && result.error) || 'Could not load it';
+            state.className = 'state warn';
+          }
+        });
+      }
+      return card;
+    })
+  );
+}
+
+function wireWallpapers() {
+  const rescan = el('btn-we-rescan');
+  if (!rescan) return;
+  rescan.addEventListener('click', () => renderWallpapers({ rescan: true }));
+  el('mode-web').addEventListener('click', () => renderWallpapers());
+
+  // Populate immediately when the app is ALREADY in this mode: otherwise the
+  // list sits on "Looking..." until the user clicks a tab they are on.
+  if (settings && settings.mode === 'web') renderWallpapers();
+}
 
 /* ---------- tabs ---------- */
 

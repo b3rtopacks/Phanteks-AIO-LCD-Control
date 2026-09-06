@@ -12,9 +12,19 @@ const fs = require('fs');
 const path = require('path');
 
 const DEFAULTS = {
-  /** 'theme' renders an HTML theme; 'media' shows an image, GIF or video. */
+  /**
+   * 'theme' renders a built-in HTML theme, 'media' an image, GIF or video,
+   * 'web' somebody else's HTML page from disk - a Wallpaper Engine web
+   * wallpaper, which is the same shape as a theme.
+   */
   mode: 'theme',
   theme: 'default',
+
+  /** Web wallpaper: a local index.html found by scanning, or picked by hand. */
+  web: {
+    path: '',
+    title: '',
+  },
 
   media: {
     path: '',

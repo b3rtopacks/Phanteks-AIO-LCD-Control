@@ -55,6 +55,7 @@
             <div class="segmented" role="tablist">
               <button class="seg" id="mode-theme" data-mode="theme">Theme</button>
               <button class="seg" id="mode-media" data-mode="media">Image / Video</button>
+              <button class="seg" id="mode-web" data-mode="web">Wallpaper Engine</button>
             </div>
 
             <div class="panel" id="panel-theme">
@@ -88,6 +89,31 @@
                 rate, perfectly smooth. Switching widgets on means we draw the
                 frames ourselves, so animation drops to streaming and gets
                 slower. Still images are unaffected.
+              </p>
+            </div>
+
+            <div class="panel" id="panel-web" hidden>
+              <div class="row">
+                <span class="key">Library</span>
+                <div class="file-row">
+                  <span id="we-state" class="state">Looking…</span>
+                  <button class="btn" id="btn-we-rescan">Rescan</button>
+                </div>
+              </div>
+
+              <div class="stack">
+                <div id="we-list" class="we-list"></div>
+              </div>
+
+              <p class="hint">
+                Read straight from Steam's workshop folder — Wallpaper Engine
+                itself is never launched or talked to, and nothing is written to
+                its files. <strong>Video</strong> wallpapers get the panel's own
+                decoder, the smoothest playback available.
+                <strong>Web</strong> ones render like a theme, but are authored
+                for 16:9 so expect cropping on this panel.
+                <strong>Scene</strong> wallpapers cannot work at all: they are
+                Wallpaper Engine's own format, drawn only by its renderer.
               </p>
             </div>
           </fieldset>
