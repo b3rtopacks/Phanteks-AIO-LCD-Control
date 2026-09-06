@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /**
  * Electron main process.
  *
@@ -237,10 +237,10 @@ async function recover(reason) {
  */
 function explainDeviceError(message) {
   if (/ACCESS|BUSY/i.test(message)) {
-    return 'Another program is using the panel â€” close Phanteks NexLinq.';
+    return 'Another program is using the panel — close Phanteks NexLinq.';
   }
   if (/NO_DEVICE|not found|NOT_FOUND/i.test(message)) {
-    return 'Panel not found â€” check the internal USB cable.';
+    return 'Panel not found — check the internal USB cable.';
   }
   return message;
 }
@@ -694,7 +694,7 @@ async function applyContent() {
   nativeVideoActive = true;
 
   try {
-    setVideoStatus('Converting videoâ€¦');
+    setVideoStatus('Converting video…');
     const mp4Path = await transcodeForPanel(
       media.path,
       {
@@ -705,18 +705,18 @@ async function applyContent() {
       },
       (progress) => {
         if (job !== videoJob) return;
-        setVideoStatus(`Converting videoâ€¦ ${Math.round(progress * 100)}%`);
+        setVideoStatus(`Converting video… ${Math.round(progress * 100)}%`);
       }
     );
     if (job !== videoJob) return; // superseded while converting
 
     const mp4 = fs.readFileSync(mp4Path);
-    setVideoStatus('Uploading to panelâ€¦');
+    setVideoStatus('Uploading to panel…');
 
     if (!display) throw new Error('Panel is not connected.');
     await display.playVideo(mp4, (sent, total) => {
       if (job !== videoJob) return;
-      setVideoStatus(`Uploading to panelâ€¦ ${Math.round((sent / total) * 100)}%`);
+      setVideoStatus(`Uploading to panel… ${Math.round((sent / total) * 100)}%`);
     });
     if (job !== videoJob) return;
 
