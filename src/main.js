@@ -104,6 +104,12 @@ let nativeVideoActive = false;
 let videoJob = 0;
 
 /**
+ * Tail of the upload queue. Only one clip may be on the bulk endpoint at a
+ * time - see the note where this is awaited.
+ */
+let videoUpload = Promise.resolve();
+
+/**
  * Why native playback failed, kept until the content changes. Per-frame errors
  * clear on the next good frame, so a fallback to streaming would otherwise be
  * completely silent - which is exactly how a broken ffmpeg path went unnoticed.
@@ -714,10 +720,35 @@ async function applyContent() {
     setVideoStatus('Uploading to panel…');
 
     if (!display) throw new Error('Panel is not connected.');
-    await display.playVideo(mp4, (sent, total) => {
-      if (job !== videoJob) return;
-      setVideoStatus(`Uploading to panel… ${Math.round((sent / total) * 100)}%`);
-    });
+
+    /*
+     * Serialise the upload itself.
+     *
+     * The job checks above only run at await boundaries, so they cannot stop a
+     * second upload STARTING while the first is still streaming pages over the
+     * bulk endpoint. Two transfers interleaved on one endpoint corrupt the ack
+     * sequence: seen in the wild as "Video page 0: device acknowledged page 16
+     * instead", followed by LIBUSB_TRANSFER_TIMED_OUT, from nothing worse than
+     * picking a clip twice within three seconds.
+     *
+     * Waiting rather than aborting, because a partially-sent clip is what
+     * leaves the panel mid-transfer - the state that previously looked like
+     * dead hardware. The superseded job then bails at the check below without
+     * committing anything.
+     */
+    const previousUpload = videoUpload;
+    let finishUpload;
+    videoUpload = new Promise((resolve) => { finishUpload = resolve; });
+    try {
+      await previousUpload;
+      if (job !== videoJob) return; // superseded while we waited our turn
+      await display.playVideo(mp4, (sent, total) => {
+        if (job !== videoJob) return;
+        setVideoStatus(`Uploading to panel… ${Math.round((sent / total) * 100)}%`);
+      });
+    } finally {
+      finishUpload();
+    }
     if (job !== videoJob) return;
 
     setVideoStatus('Playing on panel');
