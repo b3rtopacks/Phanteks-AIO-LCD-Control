@@ -135,6 +135,8 @@ let repeatedErrors = 0;
 
 function logFrameError(message) {
   deviceError = message;
+  // noteError does its own collapsing, so repeats cost a counter increment.
+  noteError(`Frame send failed: ${message}`, 'panel');
   if (message === lastError) {
     repeatedErrors++;
     if (repeatedErrors % 50 !== 0) return;
@@ -167,13 +169,59 @@ function logToFile(message) {
   }
 }
 
+/**
+ * Recent problems, kept in memory so the app can show them.
+ *
+ * Everything here also goes to the log file, but a log file is only useful to
+ * someone who already suspects a problem and knows where to look. Most of the
+ * faults in this project announced themselves as "the screen stopped working"
+ * with the explanation sitting in a file nobody had reason to open.
+ *
+ * Capped, and identical consecutive messages collapse into a count: a failing
+ * frame fails at frame rate, and a thousand copies of one line is not a
+ * history, it is a denial of service on the panel that shows it.
+ */
+const MAX_ERRORS = 60;
+const recentErrors = [];
+
+function noteError(message, source = 'app') {
+  const text = String(message || '').split('\n')[0].slice(0, 300);
+  if (!text) return;
+
+  const last = recentErrors[recentErrors.length - 1];
+  let isNew = true;
+  if (last && last.text === text && last.source === source) {
+    last.count++;
+    last.at = Date.now();
+    isNew = false;
+  } else {
+    recentErrors.push({ at: Date.now(), source, text, count: 1 });
+    if (recentErrors.length > MAX_ERRORS) recentErrors.shift();
+  }
+
+  // A repeat is worth counting, not worth re-logging or re-sending every time:
+  // a frame that fails, fails at frame rate.
+  if (isNew) {
+    logToFile(`${source}: ${text}`);
+    broadcastErrors();
+  } else if (last.count % 25 === 0) {
+    broadcastErrors();
+  }
+}
+
+function broadcastErrors() {
+  if (control && !control.isDestroyed()) {
+    control.webContents.send('errors', recentErrors);
+  }
+}
+
 // Nothing should be able to die quietly. A packaged app has no console, so
 // without this a crash leaves only a frozen panel and no explanation.
 process.on('uncaughtException', (err) => {
-  logToFile(`uncaughtException: ${err && err.stack ? err.stack : err}`);
+  noteError(err && err.stack ? err.stack : String(err), 'crash');
 });
 process.on('unhandledRejection', (reason) => {
-  logToFile(`unhandledRejection: ${reason && reason.stack ? reason.stack : reason}`);
+  noteError(reason && reason.stack ? reason.stack : String(reason), 'crash');
 });
 
 /* ------------------------------------------------------------- watchdog */
@@ -212,7 +260,7 @@ const REOPEN_INTERVAL_MS = 30000;
  */
 async function recover(reason) {
   recoveryStep = Math.min(recoveryStep + 1, 3);
-  logToFile(`recovery step ${recoveryStep}: ${reason}`);
+  noteError(`Recovery step ${recoveryStep}: ${reason}`, 'panel');
 
   try {
     if (recoveryStep === 1) {
@@ -231,7 +279,7 @@ async function recover(reason) {
     await reopenDevice('recovery step 3');
   } catch (err) {
     deviceError = err.message;
-    logToFile(`recovery step ${recoveryStep} failed: ${err.message}`);
+    noteError(`Recovery step ${recoveryStep} failed: ${err.message}`, 'panel');
   }
 }
 
@@ -291,7 +339,7 @@ async function reopenDevice(reason, { reload = true } = {}) {
     deviceError = explainDeviceError(err.message.split('\n')[0]);
     if (deviceError !== lastDeviceErrorLogged) {
       lastDeviceErrorLogged = deviceError;
-      logToFile(`device unavailable (${reason}): ${deviceError}`);
+      noteError(`Panel unavailable: ${deviceError}`, 'panel');
     }
     return false;
   }
@@ -767,7 +815,7 @@ async function applyContent() {
     console.log(`Native playback started (${(mp4.length / 1048576).toFixed(1)} MB).`);
   } catch (err) {
     console.error('Native video failed:', err.message);
-    logToFile('Native video failed: ' + err.message);
+    noteError('Native video failed: ' + err.message, 'video');
     videoError = err.message;
     setVideoStatus(null);
     // Fall back to streaming the file as frames rather than leaving it blank.
@@ -783,7 +831,7 @@ async function applyContent() {
 function loadContent() {
   applyContent().catch((err) => {
     console.error('applyContent failed:', err.message);
-    logToFile('applyContent failed: ' + err.message);
+    noteError('Could not apply content: ' + err.message, 'content');
     videoError = err.message;
   });
 }
@@ -839,11 +887,11 @@ function createOffscreen() {
   offscreen.webContents.on('render-process-gone', (_e, details) => {
     console.error('Theme renderer gone:', details.reason);
     if (quitting) return;
-    logToFile('render process gone: ' + details.reason);
+    noteError('Render process gone: ' + details.reason, 'renderer');
     recover('render process gone');
   });
   offscreen.webContents.on('unresponsive', () => {
-    logToFile('render process unresponsive');
+    noteError('Render process unresponsive', 'renderer');
     recover('render process unresponsive');
   });
   offscreen.webContents.on('did-fail-load', (_e, code, description, url) =>
@@ -1140,7 +1188,7 @@ function registerIpc() {
       await display.resetMedia();
       display.invalidateLayout();
     } catch (err) {
-      logToFile('refresh: reset failed: ' + err.message);
+      noteError('Refresh failed: ' + err.message, 'panel');
     }
     clearPending();
     lastSendStartedAt = 0; // let the next paint through immediately
@@ -1162,7 +1210,7 @@ function registerIpc() {
       result = clearCache(app.getPath('userData'));
       logToFile(`cleared video cache: ${result.removed} files, ${Math.round(result.bytes / 1048576)} MB`);
     } catch (err) {
-      logToFile('clearCache failed: ' + err.message);
+      noteError('Clear cache failed: ' + err.message, 'video');
       return { ok: false, reason: err.message };
     }
     if (display) {
@@ -1185,7 +1233,7 @@ function registerIpc() {
   ipcMain.handle('rgb:apply', (_event, hex, zone) => {
     const only = zone === 'all' || zone == null ? null : Number(zone);
     const result = mysticLight.apply(hex, Number.isFinite(only) ? only : null);
-    if (!result.ok) logToFile(`rgb apply failed: ${result.error}`);
+    if (!result.ok) noteError(`RGB: ${result.error}`, 'rgb');
     return result;
   });
 
@@ -1198,7 +1246,7 @@ function registerIpc() {
     try {
       return { ok: true, installed: wallpaperEngine.installed(), items: wallpaperEngine.list() };
     } catch (err) {
-      logToFile('wallpaper engine scan failed: ' + err.message);
+      noteError('Wallpaper Engine scan failed: ' + err.message, 'wallpaper');
       return { ok: false, error: err.message, items: [] };
     }
   });
@@ -1230,6 +1278,21 @@ function registerIpc() {
     return { ok: true, kind: item.kind, title: item.title };
   });
 
+  /* Recent problems, for the App tab. */
+  ipcMain.handle('errors:list', () => recentErrors);
+  ipcMain.handle('errors:clear', () => {
+    recentErrors.length = 0;
+    broadcastErrors();
+    return true;
+  });
+  /** Open the full log, for anything the in-app list has aged out of. */
+  ipcMain.handle('errors:openLog', async () => {
+    const file = path.join(app.getPath('userData'), 'aio-lcd.log');
+    if (!fs.existsSync(file)) return { ok: false, error: 'No log file yet.' };
+    const err = await shell.openPath(file);
+    return err ? { ok: false, error: err } : { ok: true, path: file };
+  });
+
   ipcMain.handle('presets:save', (_event, name) => settings.savePreset(name));
   ipcMain.handle('presets:delete', (_event, id) => settings.deletePreset(id));
 
@@ -1249,7 +1312,7 @@ function registerIpc() {
       const results = await geocode(query);
       return results.map((r) => ({ ...r, label: placeLabel(r) }));
     } catch (err) {
-      logToFile('weather search failed: ' + err.message);
+      noteError('Weather lookup failed: ' + err.message, 'weather');
       return [];
     }
   });

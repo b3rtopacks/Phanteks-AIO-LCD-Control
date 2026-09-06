@@ -410,3 +410,62 @@ input[type="color"] {
  */
 .wp.unsupported { cursor: not-allowed; opacity: 0.34; }
 .wp.unsupported:hover { border-color: var(--edge); }
+/* ---------- problems list ---------- */
+
+.errors {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 210px;
+  overflow-y: auto;
+  font-size: 11.5px;
+}
+.errors::-webkit-scrollbar { width: 8px; }
+.errors::-webkit-scrollbar-thumb { background: var(--edge); border-radius: 4px; }
+.errors:empty::after {
+  content: "Nothing has gone wrong this run.";
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.err {
+  display: grid;
+  grid-template-columns: 62px 68px 1fr auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+.err-when { color: var(--muted); font-variant-numeric: tabular-nums; }
+.err-src {
+  color: var(--warn);
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+}
+.err-text {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.err-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Count on the tab itself, so a problem does not need hunting for. */
+.tab-badge {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+}
+.tab.active .tab-badge { background: #04211f; color: var(--accent); }

@@ -44,7 +44,7 @@
           <button class="tab" data-tab="readouts">Readouts</button>
           <button class="tab" data-tab="display">Display</button>
           <button class="tab" data-tab="rgb">RGB</button>
-          <button class="tab" data-tab="app">App</button>
+          <button class="tab" data-tab="app">App<span class="tab-badge" id="tab-badge-app" hidden></span></button>
         </nav>
 
         <!-- ============================== CONTENT ============================ -->
@@ -415,6 +415,30 @@
               quality and frame rate. Startup options are left alone, so
               loading a preset never changes whether the app starts with
               Windows. Saving under an existing name replaces it.
+            </p>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend>Problems</legend>
+
+            <div class="row">
+              <span class="key">Recent</span>
+              <div class="file-row">
+                <span id="errors-state" class="state">None</span>
+                <button class="btn ghost" id="btn-errors-log">Open log</button>
+                <button class="btn ghost" id="btn-errors-clear">Clear</button>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div id="errors-list" class="errors"></div>
+            </div>
+
+            <p class="hint">
+              Anything that goes wrong shows here as it happens — panel
+              failures, video problems, crashes. Repeats collapse into a count
+              rather than filling the list. The last 60 are kept; the log file
+              has everything, including from previous runs.
             </p>
           </fieldset>
 

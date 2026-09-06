@@ -39,6 +39,16 @@ contextBridge.exposeInMainWorld('control', {
   /** Drop cached transcodes, then re-apply the current content. */
   clearVideoCache: () => ipcRenderer.invoke('panel:clearCache'),
 
+  /** Recent problems, so a failure is visible in the app not just the log. */
+  listErrors: () => ipcRenderer.invoke('errors:list'),
+  clearErrors: () => ipcRenderer.invoke('errors:clear'),
+  openLog: () => ipcRenderer.invoke('errors:openLog'),
+  onErrors(callback) {
+    const handler = (_event, errors) => callback(errors);
+    ipcRenderer.on('errors', handler);
+    return () => ipcRenderer.removeListener('errors', handler);
+  },
+
   /** Wallpaper Engine wallpapers found in Steam's workshop folder. */
   listWallpapers: () => ipcRenderer.invoke('we:list'),
   applyWallpaper: (id) => ipcRenderer.invoke('we:apply', id),

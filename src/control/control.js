@@ -352,12 +352,19 @@ function sayLhm(text, tone = '', forMs = 6000) {
 /* ---------- wiring ---------- */
 
 function wire() {
-  for (const id of ['mode-theme', 'mode-media']) {
-    el(id).addEventListener('click', () => patch({ mode: el(id).dataset.mode }));
+  /*
+   * Wired from the DOM rather than a hard-coded list of ids. The list was
+   * ['mode-theme', 'mode-media'] and adding the Wallpaper Engine button did
+   * not update it, so the button rendered, highlighted on hover, and did
+   * nothing at all. Anything carrying data-mode is now a mode button by
+   * definition, so the next one cannot be forgotten.
+   */
+  for (const button of document.querySelectorAll('[data-mode]')) {
+    button.addEventListener('click', () => patch({ mode: button.dataset.mode }));
   }
 
-  for (const id of ['unit-c', 'unit-f']) {
-    el(id).addEventListener('click', () => patch({ units: el(id).dataset.unit }));
+  for (const button of document.querySelectorAll('[data-unit]')) {
+    button.addEventListener('click', () => patch({ units: button.dataset.unit }));
   }
 
   el('theme-select').addEventListener('change', (e) => patch({ theme: e.target.value }));
@@ -663,7 +670,91 @@ window.control.onPreview((dataUrl) => {
   wireTabs();
   wireRgb();
   wireWallpapers();
+  wireErrors();
 })();
+
+/* ---------- problems ---------- */
+
+/**
+ * Show what has gone wrong, in the app.
+ *
+ * The log file has always had this, but a log file only helps someone who
+ * already suspects a problem and knows where to look. Nearly every fault in
+ * this project first appeared as "the screen stopped working", with the
+ * explanation sitting in a file nobody had reason to open.
+ */
+function renderErrors(errors) {
+  const list = el('errors-list');
+  const state = el('errors-state');
+  const badge = el('tab-badge-app');
+  if (!list || !state) return;
+
+  const items = errors || [];
+  state.textContent = items.length
+    ? `${items.length} recent`
+    : 'None';
+  state.className = items.length ? 'state warn' : 'state ok';
+
+  // A count on the tab, so a problem is visible without hunting for it.
+  if (badge) {
+    badge.hidden = items.length === 0;
+    badge.textContent = String(items.length);
+  }
+
+  el('btn-errors-clear').disabled = items.length === 0;
+
+  // Newest first: the thing that just broke is the thing being looked for.
+  list.replaceChildren(
+    ...[...items].reverse().map((e) => {
+      const row = document.createElement('div');
+      row.className = 'err';
+
+      const when = document.createElement('span');
+      when.className = 'err-when';
+      when.textContent = new Date(e.at).toLocaleTimeString();
+
+      const src = document.createElement('span');
+      src.className = 'err-src';
+      src.textContent = e.source;
+
+      const text = document.createElement('span');
+      text.className = 'err-text';
+      text.textContent = e.text;
+      text.title = e.text;
+
+      row.append(when, src, text);
+
+      if (e.count > 1) {
+        const count = document.createElement('span');
+        count.className = 'err-count';
+        count.textContent = `x${e.count}`;
+        row.appendChild(count);
+      }
+      return row;
+    })
+  );
+}
+
+function wireErrors() {
+  const clear = el('btn-errors-clear');
+  if (!clear) return;
+
+  clear.addEventListener('click', async () => {
+    await window.control.clearErrors();
+    renderErrors([]);
+  });
+
+  el('btn-errors-log').addEventListener('click', async () => {
+    const result = await window.control.openLog();
+    if (result && !result.ok) {
+      el('errors-state').textContent = result.error || 'Could not open the log';
+      el('errors-state').className = 'state warn';
+    }
+  });
+
+  window.control.onErrors(renderErrors);
+  window.control.listErrors().then(renderErrors);
+}
 
 /* ---------- Wallpaper Engine ---------- */
 

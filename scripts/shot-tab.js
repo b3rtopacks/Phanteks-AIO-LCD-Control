@@ -18,19 +18,29 @@ app.whenReady().then(async () => {
       contextIsolation: true, sandbox: false,
     },
   });
+
+  // Surface renderer errors: a throw during boot silently leaves half the UI
+  // unwired, which looks like a layout bug rather than a crash.
+  win.webContents.on('console-message', (_e, level, message) => {
+    if (level >= 2) console.log('[renderer] ' + message);
+  });
+
   await win.loadFile(path.join(ROOT, 'src', 'control', 'index.html'));
-  await wait(700);
+  await wait(1200);
+
   const tab = process.env.AIO_TAB || 'rgb';
-  await win.webContents.executeJavaScript(
-    `document.querySelector('.tab[data-tab="${tab}"]').click();`
+  const clicked = await win.webContents.executeJavaScript(
+    `(() => {
+       const t = document.querySelector('.tab[data-tab="${tab}"]');
+       if (!t) return 'no such tab';
+       t.click();
+       const active = document.querySelector('.tabpanel.active');
+       return active ? active.dataset.panel : 'none active';
+     })()`
   );
+  console.log('after click, active panel:', clicked);
+
   await wait(900);
-  // Also exercise the rejected-write path, since that is the state the user
-  // will actually meet until the controller accepts writes again.
-  if (process.env.AIO_TAB_APPLY === '1') {
-    await win.webContents.executeJavaScript(`document.getElementById('btn-rgb-apply').click();`);
-    await wait(900);
-  }
   const img = await win.webContents.capturePage();
   fs.writeFileSync(path.join(OUT, process.env.AIO_SHOT_NAME || `tab-${tab}.png`), img.toPNG());
   console.log('wrote', process.env.AIO_SHOT_NAME || `tab-${tab}.png`);
