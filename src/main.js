@@ -238,6 +238,14 @@ process.on('unhandledRejection', (reason) => {
 /** When a frame last reached the panel. Drives recovery. */
 let lastFrameOkAt = Date.now();
 
+/**
+ * When the offscreen window last painted anything.
+ *
+ * Distinguishes "nothing to send" from "cannot send", which the watchdog
+ * needs: a still image never repaints, and that is not a fault.
+ */
+let lastPaintAt = Date.now();
+
 /** Escalation level of the last recovery attempt, reset by a good frame. */
 let recoveryStep = 0;
 /** When the watchdog last tried to open a missing panel. */
@@ -384,8 +392,21 @@ function watchdog() {
     return;
   }
 
+  /*
+   * A stall is frames NOT GOING OUT while there are frames to send. It is not
+   * simply the absence of frames.
+   *
+   * Static content produces no paints at all - a still image with widgets off
+   * never changes, so Chromium never repaints and there is nothing to send.
+   * That is correct behaviour, and treating it as a stall had the watchdog
+   * reloading the page every 26 seconds forever, on a panel that was showing
+   * exactly what it was asked to.
+   *
+   * So: only when paints are arriving and frames are not.
+   */
   const idle = Date.now() - lastFrameOkAt;
-  if (idle > STALL_AFTER_MS) {
+  const paintsArriving = Date.now() - lastPaintAt < STALL_AFTER_MS;
+  if (idle > STALL_AFTER_MS && paintsArriving) {
     lastFrameOkAt = Date.now(); // don't retry every tick
     recover(`no frame for ${Math.round(idle / 1000)}s`);
   }
@@ -574,6 +595,10 @@ function clearPending() {
 }
 
 function onPaint(_event, _dirty, image) {
+  // Recorded before any early return: the watchdog needs to know paints are
+  // arriving even when we choose not to send them.
+  lastPaintAt = Date.now();
+
   if (nativeVideoActive || !display) {
     droppedThisWindow++;
     return;
