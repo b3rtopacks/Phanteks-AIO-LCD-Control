@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('control', {
   locateLhm: async () => ({ ok: false, reason: 'cancelled' }),
   pickMedia: async () => null,
   refreshPanel: async () => ({ ok: true }),
+  testSleep: async () => ({ ok: true, seconds: 8 }),
   clearVideoCache: async () => ({ ok: true, removed: 2, bytes: 0 }),
   listErrors: async () => [{"at":1788682417855,"source":"panel","text":"Panel unavailable: Another program is using the panel - close Phanteks NexLinq.","count":1},{"at":1788682537855,"source":"video","text":"Native video failed: ffmpeg exited with 3199971767: Error opening input file","count":1},{"at":1788682597855,"source":"panel","text":"Frame send failed: Page 0/28: no acknowledgement within 3000ms.","count":34}],
   clearErrors: async () => true,

@@ -1009,6 +1009,14 @@ function showControl() {
 
 let statusTicks = 0;
 
+/** "42s of 300s" or "off", for the health line. */
+function restThreshold() {
+  const after = sleepAfterSec();
+  if (after === null) return 'off';
+  const idle = idleSeconds();
+  return `${idle === null ? '?' : idle}s of ${after}s`;
+}
+
 function broadcastStatus() {
   currentFps = framesThisWindow / (STATUS_INTERVAL_MS / 1000);
 
@@ -1024,7 +1032,12 @@ function broadcastStatus() {
         // Without this, "watchdog retrying every 30s and failing" and
         // "watchdog not running at all" look identical in the log: both are
         // silent, because repeated identical errors are collapsed.
-        `device=${display ? 'open' : 'unavailable'}`
+        `device=${display ? 'open' : 'unavailable'} ` +
+        // Rest mode used to leave no trace until it acted, so a panel that
+        // stayed lit all evening produced a log identical to one that had
+        // slept and woken. Threshold and current idle together say whether it
+        // is working, waiting, or switched off.
+        `rest=${asleep ? 'asleep' : 'awake'}/${restThreshold()}`
     );
   }
 
@@ -1080,6 +1093,15 @@ function broadcastStatus() {
  */
 let asleep = false;
 let sleepTimer = null;
+/**
+ * While a manual test is running, the idle poll must keep its hands off.
+ *
+ * Testing rest mode means clicking a button, and clicking a button sets the
+ * system idle time to zero - so without this the very next poll would decide
+ * the user was back and wake the panel mid-test.
+ */
+let restTestUntil = 0;
+const REST_TEST_MS = 8000;
 let systemIdleSecCache = { value: null, at: 0 };
 
 const SLEEP_POLL_MS = 15000;
@@ -1116,6 +1138,21 @@ function systemDisplayTimeoutSec() {
   return seconds;
 }
 
+/**
+ * Seconds since the last keyboard or mouse input, or null if unavailable.
+ *
+ * The same signal Windows uses to decide when to blank the monitors, which is
+ * what makes "follow the system" line the panel up with them rather than
+ * running a second, competing schedule.
+ */
+function idleSeconds() {
+  try {
+    return powerMonitor.getSystemIdleTime();
+  } catch {
+    return null; // unavailable on this platform
+  }
+}
+
 /** Seconds of idleness before the panel sleeps, or null to never sleep. */
 function sleepAfterSec() {
   const cfg = settings.values.sleep || {};
@@ -1132,28 +1169,47 @@ async function sleepPanel(reason) {
   if (asleep || !display) return;
   asleep = true;
   setPainting(false);
+  // Logged before the write rather than after it. A suspend handler gets very
+  // little time, and the USB round-trip is the part most likely not to finish
+  // - so logging on success meant that the one case worth diagnosing left
+  // nothing behind at all, and "rest mode never fired" was indistinguishable
+  // from "rest mode fired and the panel ignored it".
+  logToFile(`rest: panel off (${reason})`);
   try {
-    await display.configure({ power: 0 });
-    logToFile(`rest: panel off (${reason})`);
+    // Both levers, because the panel is a black box and only one of them has
+    // ever been confirmed to darken it. The power bit is the documented way;
+    // brightness 0 is the fallback, and sending both costs one packet.
+    await display.configure({ power: 0, brightness: 0 });
   } catch (err) {
     noteError('Could not switch the panel off: ' + err.message, 'panel');
   }
   broadcastStatus();
 }
 
-async function wakePanel(reason) {
-  if (!asleep) return;
+async function wakePanel(reason, { reopen = false } = {}) {
+  // `reopen` waking an already-awake app is deliberate: coming back from
+  // system sleep we may never have got as far as marking ourselves asleep,
+  // and that is exactly the case where the device handle is stale.
+  if (!asleep && !reopen) return;
   asleep = false;
+  logToFile(`rest: panel on (${reason})`);
   try {
-    if (display) {
-      await display.configure({ power: 1 });
-      // The panel was powered down: whatever it was composing is gone, so the
-      // content has to be re-established rather than resumed.
+    if (reopen) {
+      // The panel re-enumerates on the USB bus across a system suspend, so the
+      // handle we were holding addresses a device that no longer exists.
+      // Writing to it fails in ways that read as a dead panel. Opening it
+      // again is the only reliable move, and reopenDevice already restores
+      // brightness, painting and content.
+      await reopenDevice(reason);
+    } else if (display) {
+      // Restore brightness explicitly: sleepPanel drove it to zero.
+      await display.configure({ power: 1, brightness: settings.values.brightness });
+      // The panel was powered down, so whatever it was composing is gone and
+      // the content has to be re-established rather than resumed.
       display.invalidateLayout();
+      setPainting(true);
+      loadContent();
     }
-    setPainting(true);
-    loadContent();
-    logToFile(`rest: panel on (${reason})`);
   } catch (err) {
     noteError('Could not wake the panel: ' + err.message, 'panel');
   }
@@ -1162,6 +1218,7 @@ async function wakePanel(reason) {
 
 function checkIdle() {
   if (!display) return;
+  if (Date.now() < restTestUntil) return;
   const after = sleepAfterSec();
 
   if (after === null) {
@@ -1171,12 +1228,8 @@ function checkIdle() {
     return;
   }
 
-  let idle = 0;
-  try {
-    idle = powerMonitor.getSystemIdleTime();
-  } catch {
-    return; // unavailable on this platform; leave the panel alone
-  }
+  const idle = idleSeconds();
+  if (idle === null) return; // leave the panel alone rather than guess
 
   if (!asleep && idle >= after) void sleepPanel(`idle ${idle}s`);
   else if (asleep && idle < after) void wakePanel('activity');
@@ -1185,10 +1238,21 @@ function checkIdle() {
 function startRestMode() {
   sleepTimer = setInterval(checkIdle, SLEEP_POLL_MS);
 
+  // Stated once at startup so the log answers "was rest mode even on, and what
+  // did it decide the threshold was" without anyone having to reason about
+  // settings and powercfg after the fact.
+  const cfg = settings.values.sleep || {};
+  const after = sleepAfterSec();
+  logToFile(
+    `rest: ${cfg.enabled ? 'enabled' : 'disabled'}, ` +
+      `${cfg.followSystem ? 'following system' : `after ${cfg.afterMinutes}min`}, ` +
+      `threshold=${after === null ? 'never' : after + 's'}`
+  );
+
   // Sleeping and locking are unambiguous - do not wait for the idle poll.
   powerMonitor.on('suspend', () => void sleepPanel('system suspend'));
   powerMonitor.on('lock-screen', () => void sleepPanel('screen locked'));
-  powerMonitor.on('resume', () => void wakePanel('system resume'));
+  powerMonitor.on('resume', () => void wakePanel('system resume', { reopen: true }));
   powerMonitor.on('unlock-screen', () => void wakePanel('screen unlocked'));
 }
 
@@ -1244,6 +1308,71 @@ async function startSensorLoop() {
   sensorTimer = setInterval(tick, SENSOR_INTERVAL_MS);
 }
 
+/* ----------------------------------------------------------------- autostart */
+
+/**
+ * A copy of the app that a rebuild will delete.
+ *
+ * dist\win-unpacked is where `npm run dist` puts its output, and it clears the
+ * folder first; running out of node_modules is the `npm start` case. Neither
+ * survives, so neither belongs in Windows' Run key.
+ */
+function isTransientCopy(exe) {
+  const lower = exe.toLowerCase();
+  return (
+    lower.includes('\\dist\\win-unpacked\\') ||
+    lower.includes('\\node_modules\\electron\\')
+  );
+}
+
+/**
+ * Where autostart should point.
+ *
+ * setLoginItemSettings registers whichever copy is running, and during
+ * development that is almost always the build folder - so one tick of the
+ * checkbox pinned the Run key to dist\win-unpacked, the next `npm run dist`
+ * deleted it, and the app quietly stopped coming back. Nothing was running, so
+ * nothing turned the panel off, and rest mode took the blame for it.
+ */
+function autoStartExe() {
+  if (!isTransientCopy(process.execPath)) return process.execPath;
+  const installed = path.join(
+    process.env.LOCALAPPDATA || '',
+    'Programs',
+    'AIO LCD',
+    'AIO LCD.exe'
+  );
+  return fs.existsSync(installed) ? installed : process.execPath;
+}
+
+/**
+ * Register or clear the login item, and say in the log where it points.
+ *
+ * Re-asserted on every start rather than only when the checkbox changes, so a
+ * Run key left pointing at a deleted build folder heals itself as soon as a
+ * copy that will still exist tomorrow gets run.
+ */
+function applyAutoStart(reason) {
+  try {
+    if (!settings.values.autoStart) {
+      app.setLoginItemSettings({ openAtLogin: false });
+      return;
+    }
+    const exe = autoStartExe();
+    app.setLoginItemSettings({ openAtLogin: true, path: exe, args: [] });
+    logToFile(`autostart: ${exe} (${reason})`);
+    if (isTransientCopy(exe)) {
+      noteError(
+        'Start with Windows points at a build folder that the next rebuild will delete. ' +
+          'Install the app, then turn the setting on again from the installed copy.',
+        'app'
+      );
+    }
+  } catch (err) {
+    noteError('Could not set start with Windows: ' + err.message, 'app');
+  }
+}
+
 /* ------------------------------------------------------------------ settings */
 
 /** Apply a settings change, reloading or reconfiguring only what changed. */
@@ -1274,7 +1403,7 @@ async function applySettings(before, after) {
   }
 
   if (before.autoStart !== after.autoStart) {
-    app.setLoginItemSettings({ openAtLogin: after.autoStart });
+    applyAutoStart('setting changed');
   }
 }
 
@@ -1331,6 +1460,28 @@ function registerIpc() {
     settings.update({ lhm: { ...settings.values.lhm, path: valid } });
     broadcastStatus();
     return { ok: true, path: valid };
+  });
+
+  /**
+   * Put the panel to sleep for a few seconds, then wake it.
+   *
+   * Rest mode is otherwise unobservable without sitting still for the whole
+   * display timeout and hoping - which is how it shipped with nobody able to
+   * say whether it had ever worked. This makes the answer a button press.
+   */
+  ipcMain.handle('sleep:test', async () => {
+    if (!display) return { ok: false, reason: deviceError || 'The panel is not open.' };
+    restTestUntil = Date.now() + REST_TEST_MS + 2000;
+    try {
+      await sleepPanel('test');
+      await new Promise((resolve) => setTimeout(resolve, REST_TEST_MS));
+      await wakePanel('test finished');
+      return { ok: true, seconds: Math.round(REST_TEST_MS / 1000) };
+    } catch (err) {
+      return { ok: false, reason: err.message };
+    } finally {
+      restTestUntil = 0;
+    }
   });
 
   /*
@@ -1541,8 +1692,12 @@ if (!app.requestSingleInstanceLock()) {
     statusTimer = setInterval(broadcastStatus, STATUS_INTERVAL_MS);
     watchdogTimer = setInterval(watchdog, WATCHDOG_INTERVAL_MS);
     startRestMode();
+    applyAutoStart('startup');
   });
 }
+
+/** Set while the panel is being turned back up so the deferred quit runs once. */
+let restoringForQuit = false;
 
 function shutdown() {
   // Logged so a clean exit is distinguishable from a kill or a crash: an
@@ -1562,7 +1717,32 @@ function shutdown() {
   }
 }
 
-app.on('before-quit', shutdown);
+/**
+ * Quitting while the panel is asleep must not leave it dark.
+ *
+ * Rest mode drives brightness to zero as well as the power bit, so a panel put
+ * to sleep and then abandoned stays black until something turns it back up.
+ * The app would do that at next login, but "my screen went black and stayed
+ * black" is not a thing to leave sitting until then.
+ *
+ * The quit is deferred, not cancelled: the restore races a short timer, so a
+ * panel that has stopped answering delays shutdown by a moment instead of
+ * preventing it.
+ */
+app.on('before-quit', (event) => {
+  if (!asleep || !display || restoringForQuit) {
+    shutdown();
+    return;
+  }
+  event.preventDefault();
+  restoringForQuit = true;
+  const restore = wakePanel('quitting').catch(() => {});
+  const giveUp = new Promise((resolve) => setTimeout(resolve, 1500));
+  Promise.race([restore, giveUp]).then(() => {
+    shutdown();
+    app.quit();
+  });
+});
 // Closing the control window hides it; the app lives in the tray.
 app.on('window-all-closed', () => {});
 process.on('SIGINT', () => app.quit());

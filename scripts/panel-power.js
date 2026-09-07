@@ -16,4 +16,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await wait(3000);
   d.close();
   console.log("done");
+  // Explicit, because close() fires usbInterface.release() without waiting
+  // for its callback: libusb's event thread can outlive the script and keep
+  // holding the panel. A script left running this way makes the app report
+  // "another program is using the panel - close Phanteks NexLinq", which
+  // sends you hunting for a program that is not running.
+  process.exit(0);
 })().catch(e => { console.log("FAILED:", e.message.split("\n")[0]); process.exit(1); });

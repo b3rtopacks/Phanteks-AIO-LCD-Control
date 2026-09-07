@@ -36,6 +36,9 @@ contextBridge.exposeInMainWorld('control', {
   /** Re-send the current content, reopening the panel first if it is missing. */
   refreshPanel: () => ipcRenderer.invoke('panel:refresh'),
 
+  /** Sleep the panel for a few seconds, so rest mode can be seen working. */
+  testSleep: () => ipcRenderer.invoke('sleep:test'),
+
   /** Drop cached transcodes, then re-apply the current content. */
   clearVideoCache: () => ipcRenderer.invoke('panel:clearCache'),
 

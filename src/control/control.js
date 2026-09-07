@@ -559,6 +559,26 @@ function wire() {
   el('sleep-after').addEventListener('input', () => {
     el('sleep-after-out').value = el('sleep-after').value;
   });
+  /*
+   * Sleep the panel briefly so rest mode can be watched rather than trusted.
+   *
+   * The alternative is sitting still for the whole display timeout and hoping,
+   * which is why nobody could say whether this feature had ever worked.
+   */
+  el('btn-sleep-test').addEventListener('click', async () => {
+    const button = el('btn-sleep-test');
+    const out = el('sleep-test-result');
+    button.disabled = true;
+    button.textContent = 'Sleeping…';
+    out.textContent = 'Watch the panel.';
+    const result = await window.control.testSleep();
+    button.textContent = 'Test now';
+    button.disabled = false;
+    out.textContent = result && result.ok
+      ? 'Woke back up. Did it go dark?'
+      : `Could not sleep the panel — ${(result && result.reason) || 'unknown reason'}`;
+  });
+
   el('sleep-after').addEventListener('change', (e) =>
     patch({ sleep: { ...settings.sleep, afterMinutes: Number(e.target.value) } })
   );
