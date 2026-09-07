@@ -1176,9 +1176,11 @@ async function sleepPanel(reason) {
   // from "rest mode fired and the panel ignored it".
   logToFile(`rest: panel off (${reason})`);
   try {
-    // Both levers, because the panel is a black box and only one of them has
-    // ever been confirmed to darken it. The power bit is the documented way;
-    // brightness 0 is the fallback, and sending both costs one packet.
+    // Both levers in one packet. Confirmed on hardware to darken the panel -
+    // but as a pair, so which of the two does the work is still unknown. That
+    // matters for native video: if brightness alone is enough, a clip could
+    // sleep behind a dark backlight and wake instantly, instead of being
+    // re-uploaded over USB every time (see wakePanel).
     await display.configure({ power: 0, brightness: 0 });
   } catch (err) {
     noteError('Could not switch the panel off: ' + err.message, 'panel');
