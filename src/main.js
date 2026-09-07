@@ -1102,9 +1102,28 @@ let sleepTimer = null;
  */
 let restTestUntil = 0;
 const REST_TEST_MS = 8000;
+
+/**
+ * When a manual sleep happened, or 0 if the panel slept on the idle timer.
+ *
+ * Turning the monitors off is a click, and a click means the system idle time
+ * is zero - so the next poll would decide you were back and wake the panel
+ * seconds later. A manual sleep therefore records its own timestamp, and the
+ * poll only wakes on input that arrives AFTER it.
+ */
+let manualSleepAt = 0;
+/** Covers the click itself, and the delay the shortcut script waits out. */
+const MANUAL_SLEEP_GRACE_MS = 3000;
 let systemIdleSecCache = { value: null, at: 0 };
 
-const SLEEP_POLL_MS = 15000;
+/*
+ * The panel wakes on the next poll after you touch the mouse, so this is also
+ * how far behind your monitors it can be when you sit back down. Fifteen
+ * seconds of staring at a dark panel read as broken. Reading the idle time is
+ * a trivial syscall and the display timeout behind it is cached, so polling
+ * three times as often costs nothing worth measuring.
+ */
+const SLEEP_POLL_MS = 5000;
 const SYSTEM_TIMEOUT_TTL_MS = 10 * 60 * 1000;
 
 /**
@@ -1165,9 +1184,10 @@ function sleepAfterSec() {
   return Math.max(1, Number(cfg.afterMinutes) || 10) * 60;
 }
 
-async function sleepPanel(reason) {
+async function sleepPanel(reason, { manual = false } = {}) {
   if (asleep || !display) return;
   asleep = true;
+  manualSleepAt = manual ? Date.now() : 0;
   setPainting(false);
   // Logged before the write rather than after it. A suspend handler gets very
   // little time, and the USB round-trip is the part most likely not to finish
@@ -1194,6 +1214,7 @@ async function wakePanel(reason, { reopen = false } = {}) {
   // and that is exactly the case where the device handle is stale.
   if (!asleep && !reopen) return;
   asleep = false;
+  manualSleepAt = 0;
   logToFile(`rest: panel on (${reason})`);
   try {
     if (reopen) {
@@ -1232,6 +1253,14 @@ function checkIdle() {
 
   const idle = idleSeconds();
   if (idle === null) return; // leave the panel alone rather than guess
+
+  if (asleep && manualSleepAt) {
+    // Asleep because you asked, not because the timer ran out. Ignore the
+    // threshold entirely and wait for input that postdates the request.
+    const lastInputAt = Date.now() - idle * 1000;
+    if (lastInputAt > manualSleepAt + MANUAL_SLEEP_GRACE_MS) void wakePanel('activity');
+    return;
+  }
 
   if (!asleep && idle >= after) void sleepPanel(`idle ${idle}s`);
   else if (asleep && idle < after) void wakePanel('activity');
@@ -1665,7 +1694,19 @@ function registerIpc() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', showControl);
+  /**
+   * A second launch is normally "show me the window", but it is also how
+   * anything else on the machine can talk to the running app.
+   *
+   * "Monitors off" scripts broadcast WM_SYSCOMMAND/SC_MONITORPOWER, which
+   * darkens the displays without touching the system idle time - so the panel
+   * had no way to know it had happened and sat there lit next to four black
+   * monitors. Launching the app again with --sleep says so directly.
+   */
+  app.on('second-instance', (_event, argv) => {
+    if (handleCommand(argv)) return;
+    showControl();
+  });
 
   app.whenReady().then(async () => {
     settings = new Settings(app.getPath('userData'));
@@ -1695,11 +1736,36 @@ if (!app.requestSingleInstanceLock()) {
     watchdogTimer = setInterval(watchdog, WATCHDOG_INTERVAL_MS);
     startRestMode();
     applyAutoStart('startup');
+
+    // Started BY the "monitors off" shortcut rather than merely told by it:
+    // autostart should mean this is rare, but coming up bright next to four
+    // black monitors is exactly the thing being fixed.
+    handleCommand(process.argv);
   });
 }
 
 /** Set while the panel is being turned back up so the deferred quit runs once. */
 let restoringForQuit = false;
+
+/**
+ * Act on --sleep / --wake in a command line. True if one was handled.
+ *
+ * Kept to switches that only move the panel between rest and awake: this is
+ * reachable by anything that can start a process as this user, so it is not a
+ * place to accept a file path or a URL.
+ */
+function handleCommand(argv) {
+  if (!Array.isArray(argv)) return false;
+  if (argv.includes('--sleep')) {
+    void sleepPanel('monitors off', { manual: true });
+    return true;
+  }
+  if (argv.includes('--wake')) {
+    void wakePanel('requested');
+    return true;
+  }
+  return false;
+}
 
 function shutdown() {
   // Logged so a clean exit is distinguishable from a kill or a crash: an
