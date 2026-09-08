@@ -80,7 +80,12 @@ function render() {
   el('auto-start').checked = !!settings.autoStart;
   el('start-min').checked = !!settings.startMinimised;
 
-  el('lhm-autostart').checked = !!(settings.lhm && settings.lhm.autoStart);
+  // Mirrored on the App tab, next to the other two things that start by
+  // themselves. It lived only under Readouts > CPU temperature, which is where
+  // it is relevant but not where anyone looks for a startup setting.
+  const lhmAuto = !!(settings.lhm && settings.lhm.autoStart);
+  el('lhm-autostart').checked = lhmAuto;
+  el('lhm-autostart-app').checked = lhmAuto;
 
   const sleep = settings.sleep || {};
   el('sleep-enabled').checked = sleep.enabled !== false;
@@ -527,9 +532,11 @@ function wire() {
     else sayLhm(result.reason || 'That file was not accepted', 'warn');
   });
 
-  el('lhm-autostart').addEventListener('change', (e) =>
-    patch({ lhm: { ...settings.lhm, autoStart: e.target.checked } })
-  );
+  for (const id of ['lhm-autostart', 'lhm-autostart-app']) {
+    el(id).addEventListener('change', (e) =>
+      patch({ lhm: { ...settings.lhm, autoStart: e.target.checked } })
+    );
+  }
 
   /*
    * Accent writes on 'change' rather than 'input'. A colour picker fires
@@ -988,9 +995,16 @@ const RGB_PAWNIO_WARNING = `
   while it is resident this board drops lighting writes from any program, MSI
   Center included.
   <ol>
-    <li>Exit LibreHardwareMonitor, untick its auto-start on the
-        <strong>Readouts</strong> tab, and <strong>reboot</strong> — PawnIO is
-        demand-loaded and stays resident until you do.</li>
+    <li>Exit LibreHardwareMonitor and untick its auto-start — the tickbox is
+        under <strong>Startup</strong> on the App tab, and again beside CPU
+        temperature on Readouts.</li>
+    <li>Unload the driver. It is demand-loaded but stays resident once started,
+        so closing LibreHardwareMonitor does not shift it — and neither does
+        shutting the PC down, if Windows <strong>Fast Startup</strong> is on:
+        that hibernates the kernel and restores it on power-up, this driver
+        included. Run <code>sc stop PawnIO</code> in an administrator prompt,
+        or use Start &rsaquo; <strong>Restart</strong>, the one power option
+        that always does a full boot.</li>
     <li>Set the colours you want, here or in MSI Center.</li>
     <li>Turn CPU temperature back on whenever you like. <strong>The colours
         stay</strong> — they live in the controller, not in software.</li>
@@ -1006,10 +1020,15 @@ const RGB_BLOCKED_HELP = `
         It is a ring-0 driver, and MSI Center reaches your board through its own
         (<code>MsIo</code>). Two kernel drivers arbitrating the same hardware is
         a known cause of writes being accepted and dropped. Exit
-        LibreHardwareMonitor, untick its auto-start on the Readouts tab, and
-        <strong>reboot</strong> — PawnIO is demand-loaded and stays resident
-        until you do. If that fixes it, the trade is CPU temperature on the
-        panel versus MSI Center lighting.</li>
+        LibreHardwareMonitor and untick its auto-start (under <strong>Startup</strong>
+        on the App tab). Closing it is not enough on its own — the driver is
+        demand-loaded but stays resident. Run <code>sc stop PawnIO</code> in an
+        administrator prompt, or use Start &rsaquo; <strong>Restart</strong>.
+        Do not rely on shutting down: with Windows <strong>Fast Startup</strong>
+        on, a shutdown hibernates the kernel and restores it with the driver
+        still loaded, which looks exactly like the reboot not having helped.
+        If this fixes it, the trade is CPU temperature on the panel versus MSI
+        Center lighting.</li>
     <li><strong>Full revert:</strong> run
         <code>C:\\Program Files\\PawnIO\\uninstall.exe</code> and reboot. That
         removes the only lasting system change this project made.</li>
