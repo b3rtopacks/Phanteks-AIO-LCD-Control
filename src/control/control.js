@@ -1002,9 +1002,13 @@ const RGB_PAWNIO_WARNING = `
         so closing LibreHardwareMonitor does not shift it — and neither does
         shutting the PC down, if Windows <strong>Fast Startup</strong> is on:
         that hibernates the kernel and restores it on power-up, this driver
-        included. Run <code>sc stop PawnIO</code> in an administrator prompt,
-        or use Start &rsaquo; <strong>Restart</strong>, the one power option
-        that always does a full boot.</li>
+        included. Run <code>sc.exe stop PawnIO</code> in an administrator
+        prompt, or use Start &rsaquo; <strong>Restart</strong>, the one power
+        option that always does a full boot.
+        <em>The <code>.exe</code> matters:</em> in PowerShell, bare
+        <code>sc</code> is an alias for <code>Set-Content</code>, so
+        <code>sc stop PawnIO</code> silently writes a file called
+        <code>stop</code> and leaves the driver running.</li>
     <li>Set the colours you want, here or in MSI Center.</li>
     <li>Turn CPU temperature back on whenever you like. <strong>The colours
         stay</strong> — they live in the controller, not in software.</li>
@@ -1022,8 +1026,11 @@ const RGB_BLOCKED_HELP = `
         a known cause of writes being accepted and dropped. Exit
         LibreHardwareMonitor and untick its auto-start (under <strong>Startup</strong>
         on the App tab). Closing it is not enough on its own — the driver is
-        demand-loaded but stays resident. Run <code>sc stop PawnIO</code> in an
-        administrator prompt, or use Start &rsaquo; <strong>Restart</strong>.
+        demand-loaded but stays resident. Run <code>sc.exe stop PawnIO</code>
+        in an administrator prompt — with the <code>.exe</code>, because bare
+        <code>sc</code> is a PowerShell alias for <code>Set-Content</code> and
+        will quietly write a file instead — or use Start &rsaquo;
+        <strong>Restart</strong>.
         Do not rely on shutting down: with Windows <strong>Fast Startup</strong>
         on, a shutdown hibernates the kernel and restores it with the driver
         still loaded, which looks exactly like the reboot not having helped.
