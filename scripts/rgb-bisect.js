@@ -133,6 +133,11 @@ function writeSticks(light) {
     }
 
     let culprit = null;
+    // A candidate that would not stop has NOT been ruled out, and reporting
+    // "none of them" while one went untested is exactly the overclaiming
+    // this script exists to prevent.
+    const untested = [];
+    const ruledOut = [];
     for (const c of CANDIDATES) {
       const was = state(c.name);
       if (was !== 'RUNNING') {
@@ -143,7 +148,15 @@ function writeSticks(light) {
       process.stdout.write(`\nStopping ${c.name} (${c.why}) ... `);
       const r = sc('stop', c.name);
       if (!r.ok && !/not started/i.test(r.out)) {
-        console.log('could not stop:', r.out.trim().split('\n')[0]);
+        const line = r.out.trim().split(String.fromCharCode(10))[0];
+        console.log('could not stop:', line);
+        // 1052 is ERROR_INVALID_SERVICE_CONTROL: the driver registers no
+        // unload routine, so once loaded it stays until the machine restarts.
+        const noUnload = /1052/.test(r.out);
+        untested.push({
+          name: c.name,
+          reason: noUnload ? 'refuses to stop - no unload routine' : line,
+        });
         continue;
       }
       stopped.push(c.name);
@@ -152,6 +165,7 @@ function writeSticks(light) {
       const test = writeSticks(light);
       console.log(test.stuck ? 'COLOUR STUCK' : `still blocked (${test.why})`);
       if (test.stuck) { culprit = c; break; }
+      ruledOut.push(c.name);
     }
 
     console.log('\n' + '-'.repeat(58));
@@ -160,13 +174,32 @@ function writeSticks(light) {
       console.log(`        (${culprit.why})`);
       console.log('\nWith it stopped, set the colours you want - they live in the');
       console.log('controller, so they persist once written.');
+    } else if (untested.length) {
+      console.log('ANSWER: inconclusive - a candidate could not be tested.');
+      if (ruledOut.length) {
+        console.log('');
+        console.log('  Ruled out (stopped, write still blocked):');
+        for (const name of ruledOut) console.log('    ' + name);
+      }
+      console.log('');
+      console.log('  NOT tested:');
+      for (const u of untested) console.log('    ' + u.name + ' - ' + u.reason);
+      console.log('');
+      console.log('A driver with no unload routine cannot be dropped while Windows is');
+      console.log('running, and this one loads again at every boot. The only way to');
+      console.log('test it is to remove it and cold-restart:');
+      console.log('');
+      console.log('  1. "C:\\Program Files\\PawnIO\\uninstall.exe"');
+      console.log('  2. Start > Restart   (NOT Shut down - Fast Startup restores it)');
+      console.log('  3. Run this again, or press Apply in the app.');
     } else {
-      console.log('ANSWER: none of them. With every candidate stopped the');
-      console.log('        controller still refuses the write, so this is not');
+      console.log('ANSWER: none of them. Every candidate was stopped and the');
+      console.log('        controller still refused the write, so this is not');
       console.log('        another program holding the lighting.');
-      console.log('\nThat points at the board itself, and the remaining lever is a');
-      console.log('full power cycle: PSU switch off or unplugged, power button');
-      console.log('held ~10s, wait 30s. A warm restart does not clear it.');
+      console.log('');
+      console.log('That points at the board itself, and the remaining lever is a full');
+      console.log('power cycle: PSU switch off or unplugged, power button held ~10s,');
+      console.log('wait 30s. A warm restart does not clear the controller.');
     }
     console.log('-'.repeat(58));
 
