@@ -121,7 +121,14 @@
           <fieldset class="group" id="group-overlay">
             <legend>Widgets over media</legend>
 
-            <label class="row check">
+            <p class="hint" id="overlay-unavailable" hidden>
+              Only <strong>Image / Video</strong> draws these. A theme renders
+              its own readouts — pick those on the <strong>Readouts</strong>
+              tab. A Wallpaper Engine wallpaper draws itself, so nothing can be
+              laid over it.
+            </p>
+
+            <label class="row check" id="overlay-enable-row">
               <input type="checkbox" id="overlay-enabled" />
               <span>Show widgets over the image or video</span>
             </label>

@@ -117,8 +117,24 @@ function render() {
  */
 function renderWidgetPicker() {
   const overlay = settings.overlay || {};
+  /*
+   * Only media mode draws this.
+   *
+   * contentPage() loads themes/media/index.html for media, a theme's own page
+   * for theme mode, and somebody else's HTML for a web wallpaper - and only
+   * the first of those renders the overlay. Ticking "show widgets over the
+   * image or video" in the other two did nothing, with no way to tell why.
+   *
+   * The group stays on screen rather than disappearing: hiding it left the
+   * Content tab all but empty in theme mode, and made a whole feature
+   * undiscoverable unless you happened to switch modes. Say why instead.
+   */
+  const overlayApplies = settings.mode === 'media';
+  el('overlay-unavailable').hidden = overlayApplies;
+  el('overlay-enable-row').hidden = !overlayApplies;
+
   el('overlay-enabled').checked = overlay.enabled === true;
-  el('overlay-options').hidden = overlay.enabled !== true;
+  el('overlay-options').hidden = !overlayApplies || overlay.enabled !== true;
   el('overlay-position').value = overlay.position || 'bottom';
   el('overlay-align').value = overlay.align || 'left';
   el('overlay-style').value = overlay.style || 'tiles';
@@ -994,6 +1010,8 @@ const RGB_PAWNIO_WARNING = `
   That is the ring-0 driver LibreHardwareMonitor uses for CPU temperature, and
   while it is resident this board drops lighting writes from any program, MSI
   Center included.
+  <details>
+    <summary>How to clear it</summary>
   <ol>
     <li>Exit LibreHardwareMonitor and untick its auto-start — the tickbox is
         under <strong>Startup</strong> on the App tab, and again beside CPU
@@ -1013,12 +1031,15 @@ const RGB_PAWNIO_WARNING = `
     <li>Turn CPU temperature back on whenever you like. <strong>The colours
         stay</strong> — they live in the controller, not in software.</li>
   </ol>
+  </details>
 `;
 
 const RGB_BLOCKED_HELP = `
   <strong>The controller accepted the change and ignored it.</strong>
   MSI Center cannot change the lighting either, so this is the controller
   refusing software control rather than a fault in this app.
+  <details>
+    <summary>Four things to try, most likely first</summary>
   <ol>
     <li><strong>Most likely: PawnIO, the driver LibreHardwareMonitor installs.</strong>
         It is a ring-0 driver, and MSI Center reaches your board through its own
@@ -1046,6 +1067,7 @@ const RGB_BLOCKED_HELP = `
         the MSI Center app's, a known cause of "the UI works but nothing
         changes".</li>
   </ol>
+  </details>
 `;
 
 async function refreshRgb() {

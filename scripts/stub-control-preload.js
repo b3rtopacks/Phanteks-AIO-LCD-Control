@@ -5,7 +5,9 @@ const { contextBridge } = require('electron');
 
 contextBridge.exposeInMainWorld('control', {
   getSettings: async () => ({
-    mode: 'theme',
+    // Overridable so screenshots can cover both: the Content tab looks very
+    // different in media mode, where the widget picker appears.
+    mode: process.env.AIO_MODE || 'theme',
     theme: 'default',
     media: { path: '', kind: '', fit: 'cover', loop: true, muted: true },
     units: 'C',
