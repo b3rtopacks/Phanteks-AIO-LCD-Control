@@ -91,6 +91,54 @@ function pawnIoLoaded() {
   }
 }
 
+/**
+ * Other programs currently running that also drive motherboard lighting.
+ *
+ * "The controller accepted the write and ignored it" was reported as the
+ * controller refusing software control. That was never established - a second
+ * program re-asserting its own lighting state produces exactly the same
+ * evidence, and MSI's own Mystic Light service is running on this machine by
+ * default. Naming what is actually running beats asserting a cause.
+ *
+ * Matched on process name via tasklist, which needs no elevation.
+ */
+const LIGHTING_APPS = [
+  { match: /^iCUE.exe$/i, name: 'Corsair iCUE' },
+  { match: /^Mystic_Light_Service.exe$/i, name: 'MSI Mystic Light service' },
+  { match: /^MSI Center.exe$/i, name: 'MSI Center' },
+  { match: /^LightKeeperService.exe$/i, name: 'MSI LightKeeper service' },
+  { match: /^OpenRGB.exe$/i, name: 'OpenRGB' },
+  { match: /^SignalRgb.exe$/i, name: 'SignalRGB' },
+  { match: /^ArmouryCrate.*.exe$/i, name: 'Armoury Crate' },
+  { match: /^Aura.*.exe$/i, name: 'ASUS Aura' },
+];
+
+function competingLightingApps() {
+  if (process.platform !== 'win32') return [];
+  try {
+    const out = execFileSync('tasklist.exe', ['/fo', 'csv', '/nh'], {
+      encoding: 'utf8',
+      timeout: 5000,
+      windowsHide: true,
+    });
+    const running = new Set(
+      out
+        .split(/\r?\n/)
+        .map((line) => (line.match(/^"([^"]+)"/) || [])[1])
+        .filter(Boolean)
+    );
+    const found = [];
+    for (const app of LIGHTING_APPS) {
+      for (const name of running) {
+        if (app.match.test(name) && !found.includes(app.name)) found.push(app.name);
+      }
+    }
+    return found;
+  } catch {
+    return []; // cannot tell; say nothing rather than guess
+  }
+}
+
 /** Split a config report into per-zone views. */
 function parseZones(buf) {
   const zones = [];
@@ -152,6 +200,7 @@ class MysticLight {
         product: this.info.product,
         zones,
         pawnIo: pawnIoLoaded(),
+        competing: competingLightingApps(),
         raw: buf.toString('hex'),
       };
     } catch (err) {
@@ -205,15 +254,21 @@ class MysticLight {
         (z) => z.colour1[0] === rgb[0] && z.colour1[1] === rgb[1] && z.colour1[2] === rgb[2]
       );
 
+      /*
+       * A failed read-back says the colour did not stick. It does NOT say why,
+       * and this used to report "the controller is refusing software control"
+       * as though it did. A second program re-asserting its own lighting
+       * produces identical evidence, so hand back what is running and let the
+       * UI lay out the candidates instead of picking one.
+       */
       return applied
         ? { ok: true, zones: touched }
         : {
             ok: false,
             rejected: true,
-            error:
-              'The controller accepted the write and then ignored it. ' +
-              'It is refusing software lighting control - MSI Center cannot ' +
-              'change it either.',
+            pawnIo: pawnIoLoaded(),
+            competing: competingLightingApps(),
+            error: 'The colour did not stick: reading the controller back gave the old value.',
           };
     } catch (err) {
       return { ok: false, error: err.message.split('\n')[0] };
@@ -224,5 +279,6 @@ class MysticLight {
 }
 
 module.exports = {
-  MysticLight, findDevice, parseZones, parseHex, toHex, pawnIoLoaded, VENDOR_ID, PRODUCT_ID,
+  MysticLight, findDevice, parseZones, parseHex, toHex, pawnIoLoaded,
+  competingLightingApps, VENDOR_ID, PRODUCT_ID,
 };

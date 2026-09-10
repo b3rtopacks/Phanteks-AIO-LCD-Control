@@ -1237,38 +1237,67 @@ const RGB_PAWNIO_WARNING = `
   </details>
 `;
 
-const RGB_BLOCKED_HELP = `
-  <strong>The controller accepted the change and ignored it.</strong>
-  MSI Center cannot change the lighting either, so this is the controller
-  refusing software control rather than a fault in this app.
+/**
+ * The help, built around what is actually running on this machine.
+ *
+ * This used to be a fixed string that opened by blaming PawnIO. Two things
+ * were wrong with that: the cause was never established, and a program
+ * re-asserting its own lighting - iCUE, MSI's own Mystic Light service -
+ * produces exactly the same failed read-back. Lead with what is present.
+ */
+function rgbBlockedHelp(result) {
+  const competing = (result && result.competing) || [];
+  const pawnIo = result && result.pawnIo;
+
+  let first = '';
+  if (competing.length) {
+    first =
+      '<li><strong>Another program is driving this lighting: ' +
+      competing.map((n) => `<em>${n}</em>`).join(', ') +
+      '.</strong> Any of them re-asserting its own colours looks exactly like ' +
+      'this — the write lands and is overwritten before the read-back. Quit ' +
+      'them properly (tray icon → Exit, not just closing the window), then ' +
+      'press Apply again. This is the one to rule out first, because it is ' +
+      'running right now rather than merely suspected.</li>';
+  }
+  if (pawnIo) {
+    first +=
+      '<li><strong>PawnIO is loaded.</strong> It is the ring-0 driver ' +
+      'LibreHardwareMonitor installs, and MSI Center reaches your board ' +
+      'through its own (<code>MsIo</code>). Two kernel drivers arbitrating ' +
+      'the same hardware can drop writes. Run <code>sc.exe stop PawnIO</code> ' +
+      'in an administrator prompt — with the <code>.exe</code>, because bare ' +
+      '<code>sc</code> is a PowerShell alias for <code>Set-Content</code> and ' +
+      'will quietly write a file instead — then press Apply again. ' +
+      '<em>Unconfirmed:</em> nobody has yet pressed Apply with this driver ' +
+      'actually unloaded, so this remains a theory.</li>';
+  }
+  return RGB_BLOCKED_HELP_HEAD + '<ol>' + first + RGB_BLOCKED_HELP_TAIL;
+}
+
+const RGB_BLOCKED_HELP_HEAD = `
+  <strong>The colour did not stick.</strong>
+  Writing it and reading the controller straight back gave the old value.
+  That says the change did not take. It does not say why, so here are the
+  candidates rather than a verdict.
   <details>
-    <summary>Four things to try, most likely first</summary>
-  <ol>
-    <li><strong>Most likely: PawnIO, the driver LibreHardwareMonitor installs.</strong>
-        It is a ring-0 driver, and MSI Center reaches your board through its own
-        (<code>MsIo</code>). Two kernel drivers arbitrating the same hardware is
-        a known cause of writes being accepted and dropped. Exit
-        LibreHardwareMonitor and untick its auto-start (under <strong>Startup</strong>
-        on the App tab). Closing it is not enough on its own — the driver is
-        demand-loaded but stays resident. Run <code>sc.exe stop PawnIO</code>
-        in an administrator prompt — with the <code>.exe</code>, because bare
-        <code>sc</code> is a PowerShell alias for <code>Set-Content</code> and
-        will quietly write a file instead — or use Start &rsaquo;
-        <strong>Restart</strong>.
-        Do not rely on shutting down: with Windows <strong>Fast Startup</strong>
-        on, a shutdown hibernates the kernel and restores it with the driver
-        still loaded, which looks exactly like the reboot not having helped.
-        If this fixes it, the trade is CPU temperature on the panel versus MSI
-        Center lighting.</li>
-    <li><strong>Full revert:</strong> run
-        <code>C:\\Program Files\\PawnIO\\uninstall.exe</code> and reboot. That
-        removes the only lasting system change this project made.</li>
-    <li><strong>Full power cycle</strong>, not a reboot — PSU off or unplugged,
-        power button held ~10&nbsp;s, wait 30&nbsp;s. The controller keeps state
-        across warm reboots, which is why it still runs the pattern you set.</li>
+    <summary>What to try</summary>
+`;
+
+/* The candidates that do not depend on what happens to be running. */
+const RGB_BLOCKED_HELP_TAIL = `
+    <li><strong>Full power cycle</strong>, not a restart — PSU switch off or
+        unplugged, power button held ~10&nbsp;s, wait 30&nbsp;s. The controller
+        keeps its state across warm reboots, which is why it carries on
+        running whatever pattern it already had.</li>
     <li><strong>Repair the MSI Center SDK.</strong> Its version can drift from
         the MSI Center app's, a known cause of "the UI works but nothing
         changes".</li>
+    <li><strong>Remove PawnIO entirely:</strong> run
+        <code>C:\\Program Files\\PawnIO\\uninstall.exe</code>, then Start &rsaquo;
+        <strong>Restart</strong>. Note that something reloads it at boot even
+        with LibreHardwareMonitor closed, so stopping the service may not
+        hold on its own.</li>
   </ol>
   </details>
 `;
@@ -1359,7 +1388,7 @@ function wireRgb() {
     } else if (result && result.rejected) {
       // Distinguish "the hardware refused" from "something went wrong": only
       // the first has a list of things the user can actually do.
-      blocked.innerHTML = RGB_BLOCKED_HELP;
+      blocked.innerHTML = rgbBlockedHelp(result);
       blocked.hidden = false;
       button.textContent = 'Rejected';
     } else {

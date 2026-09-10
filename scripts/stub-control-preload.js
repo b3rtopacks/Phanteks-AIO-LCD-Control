@@ -73,7 +73,15 @@ contextBridge.exposeInMainWorld('control', {
     available: true, product: 'MYSTIC LIGHT', pawnIo: true,
     zones: Array.from({ length: 15 }, (_, i) => ({ index: i, mode: 1, speed: 20, colour: '#ff0000' })),
   }),
-  rgbApply: async () => ({ ok: false, rejected: true, error: 'ignored' }),
+  // Mirrors the real shape after a failed read-back, so the help that gets
+  // built from it can be seen without a motherboard that refuses writes.
+  rgbApply: async () => ({
+    ok: false,
+    rejected: true,
+    pawnIo: true,
+    competing: ['Corsair iCUE', 'MSI Mystic Light service'],
+    error: 'The colour did not stick: reading the controller back gave the old value.',
+  }),
   onStatus(callback) {
     setTimeout(
       () =>
