@@ -95,6 +95,38 @@ async function announce(h, value) {
     process.exit(130);
   });
 
+  /*
+   * One mode, held long enough to actually watch.
+   *
+   * Five seconds is enough to notice that something is moving and not enough
+   * to describe how - a slow pulse and a slow fade look identical over one
+   * cycle.
+   */
+  if (mode === 'show') {
+    const which = Number(process.argv[3]);
+    const seconds = Number(process.argv[4] || 20);
+    if (!Number.isInteger(which)) {
+      console.log('usage: node rgb-modes.js show <mode> [seconds]');
+      restore();
+      try { h.close(); } catch { /* already gone */ }
+      return;
+    }
+    console.log(`Mode ${which}, held for ${seconds}s. Counting it in now...
+`);
+    await announce(h, which);
+    setMode(h, which);
+    setColour(h, [255, 40, 0]);
+    for (let left = seconds; left > 0; left--) {
+      process.stdout.write(`  ${left}s remaining   `);
+      await wait(1000);
+    }
+    console.log('\n');
+    restore();
+    console.log(`Restored mode ${originalMode} and the original colours.`);
+    try { h.close(); } catch { /* already gone */ }
+    return;
+  }
+
   console.log(`Current mode: ${originalMode}`);
   console.log('The lights will change while this runs; everything is put back at the end.\n');
 
