@@ -40,24 +40,31 @@ function solid(width, height, [r, g, b]) {
   await d.show(solid(WIDTH, HEIGHT, [10, 20, 60]));
   await wait(3000);
 
-  for (const [fontSize, label] of [[3, 'CPU 62C  GPU 71C'], [6, 'HELLO 12:34']]) {
-    say(`declaring media widget WITH text: "${label}" (fontSize ${fontSize})`);
+  /*
+   * Sweep the font size.
+   *
+   * A single size proving nothing is ambiguous: it could mean the firmware
+   * ignores hasText, or that this particular size renders at zero pixels. Six
+   * of them held fifteen seconds each settles which.
+   */
+  for (const fontSize of [1, 2, 3, 4, 6, 8]) {
+    const label = `FONT ${fontSize} - CPU 62C`;
+    say(`text "${label}" at fontSize ${fontSize} - holding 15s`);
     await d.device.setMediaWidget(
       {
         layoutIndex: P.LAYOUT_FULLSCREEN,
         index: 0,
         count: 1,
-        mode: 0, // image, so the background stays put
+        mode: 0,
         text: label,
         fontSize,
-        color1: 0xffffffff, // opaque white
+        color1: 0xffffffff,
         color2: 0xff000000,
       },
       300
     );
-    // Committing the layout is what makes the panel re-composite.
     await d.device.setLayout(P.LAYOUT_FULLSCREEN);
-    await wait(6000);
+    await wait(15000);
   }
 
   say('clearing text and restoring a plain widget');
