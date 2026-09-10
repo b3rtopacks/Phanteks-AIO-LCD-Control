@@ -1254,11 +1254,13 @@ function rgbBlockedHelp(result) {
     first =
       '<li><strong>Another program is driving this lighting: ' +
       competing.map((n) => `<em>${n}</em>`).join(', ') +
-      '.</strong> Any of them re-asserting its own colours looks exactly like ' +
-      'this — the write lands and is overwritten before the read-back. Quit ' +
-      'them properly (tray icon → Exit, not just closing the window), then ' +
-      'press Apply again. This is the one to rule out first, because it is ' +
-      'running right now rather than merely suspected.</li>';
+      '.</strong> Any of them re-asserting its own colours looks exactly ' +
+      'like this — the write lands and is overwritten before the read-back. ' +
+      'Note that quitting the tray app does not stop the service behind it, ' +
+      'which is what actually drives the lighting. ' +
+      '<code>scripts/rgb-bisect.js</code>, run from an administrator prompt, ' +
+      'stops each one in turn and retries the write, which settles this in ' +
+      'one go rather than by hand.</li>';
   }
   if (pawnIo) {
     first +=
@@ -1286,19 +1288,24 @@ const RGB_BLOCKED_HELP_HEAD = `
 
 /* The candidates that do not depend on what happens to be running. */
 const RGB_BLOCKED_HELP_TAIL = `
-    <li><strong>Full power cycle</strong>, not a restart — PSU switch off or
-        unplugged, power button held ~10&nbsp;s, wait 30&nbsp;s. The controller
-        keeps its state across warm reboots, which is why it carries on
-        running whatever pattern it already had.</li>
+    <li><strong>Try it in MSI Center.</strong> This is the fastest way to tell
+        the two possibilities apart. If MSI Center changes the colour and this
+        app cannot, the fault is here. If MSI Center cannot either, the board
+        is refusing software control and no program will get through.</li>
+    <li><strong>Check LED control in the UEFI.</strong> MSI boards carry an
+        onboard lighting setting (Settings &rsaquo; Advanced &rsaquo; LED
+        Lighting, or EZ LED Control on the EZ page). With the LEDs held under
+        hardware control, a write is accepted and ignored in exactly this way,
+        and nothing you do in Windows will change that.</li>
     <li><strong>Repair the MSI Center SDK.</strong> Its version can drift from
-        the MSI Center app's, a known cause of "the UI works but nothing
+        the MSI Center app&rsquo;s, a known cause of "the UI works but nothing
         changes".</li>
-    <li><strong>Remove PawnIO entirely:</strong> run
-        <code>C:\\Program Files\\PawnIO\\uninstall.exe</code>, then Start &rsaquo;
-        <strong>Restart</strong>. Note that something reloads it at boot even
-        with LibreHardwareMonitor closed, so stopping the service may not
-        hold on its own.</li>
   </ol>
+  <p><em>Already ruled out on this machine:</em> stopping
+  Mystic&#95;Light&#95;Service, LightKeeperService, MSI&#95;Case&#95;Service and
+  CorsairService one at a time (see <code>scripts/rgb-bisect.js</code>);
+  uninstalling PawnIO; and a full power cycle. None of them changed anything,
+  and the controller has held the same bytes throughout.</p>
   </details>
 `;
 
