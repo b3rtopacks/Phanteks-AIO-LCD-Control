@@ -144,11 +144,18 @@
                 <div id="widget-order" class="worder"></div>
               </div>
 
-              <!-- Full width: two dozen widgets in six groups need the room. -->
               <div class="stack">
-                <div class="stack-label">Show</div>
-                <div id="widget-list"></div>
+                <div class="stack-label">Placement</div>
+                <div id="overlay-presets" class="presets"></div>
               </div>
+
+              <label class="row">
+                <span class="key">Layout</span>
+                <select id="overlay-layout">
+                  <option value="bar">Bar — across the screen</option>
+                  <option value="rail">Rail — down one side</option>
+                </select>
+              </label>
               <label class="row">
                 <span class="key">Style</span>
                 <select id="overlay-style">
@@ -182,10 +189,20 @@
                 </select>
               </label>
               <p class="hint">
+                A preset just sets the four controls below it — nudge any of
+                them afterwards and you keep the change. In a
+                <strong>rail</strong>, align picks which side to sit on and
+                position slides the stack up or down it.
                 Circle and meter styles need a percentage to sweep, so they
                 apply to sensor readouts only — a clock or date has nothing to
                 fill and stays as text.
               </p>
+
+              <!-- Full width: two dozen widgets in six groups need the room. -->
+              <div class="stack">
+                <div class="stack-label">Show</div>
+                <div id="widget-list"></div>
+              </div>
             </div>
           </fieldset>
         </div>

@@ -86,6 +86,41 @@ app.whenReady().then(async () => {
     out.push(['removed "' + removing + '"', order().join(' | ')]);
     out.push(['gone?', String(!order().includes(removing))]);
 
+    // ---------------- placement presets ----------------
+    const cards = () => [...document.querySelectorAll('#overlay-presets .preset')];
+    const named = (n) => cards().find((c) => c.textContent.includes(n));
+    const sel = (id) => document.getElementById(id).value;
+
+    named('Right rail').click();
+    await settle();
+    out.push(['Right rail sets the controls',
+      [sel('overlay-layout'), sel('overlay-position'), sel('overlay-align')].join('/')]);
+    out.push(['applied rail/middle/right?', String(
+      sel('overlay-layout') === 'rail' &&
+      sel('overlay-position') === 'middle' &&
+      sel('overlay-align') === 'right'
+    )]);
+    out.push(['Right rail card is active?', String(named('Right rail').classList.contains('active'))]);
+    out.push(['only one card active?', String(cards().filter((c) => c.classList.contains('active')).length === 1)]);
+
+    // Nudging a control by hand must un-highlight the preset rather than
+    // keep claiming the panel still looks like it.
+    const pos = document.getElementById('overlay-position');
+    pos.value = 'top';
+    pos.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    out.push(['nudge un-highlights that card?',
+      String(!named('Right rail').classList.contains('active'))]);
+    out.push(['no card claims to be active?', String(
+      cards().filter((c) => c.classList.contains('active')).length === 0
+    )]);
+
+    // Big dials switches style as well as placement.
+    named('Big dials').click();
+    await settle();
+    out.push(['Big dials sets style/size', sel('overlay-style') + '/' + sel('overlay-size')]);
+    out.push(['ring + large?', String(sel('overlay-style') === 'ring' && sel('overlay-size') === 'large')]);
+
     return out;
   })()`);
 

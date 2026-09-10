@@ -571,3 +571,92 @@ input[type="color"] {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* ---------- placement presets ---------- */
+
+/*
+ * Three across, so six cards land as a tidy 3x2 rather than the 5+1 that
+ * free-flowing wrap produced - which read as an accident rather than a set.
+ */
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.preset {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 9px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.preset:hover { border-color: var(--accent); }
+.preset:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.preset.active {
+  border-color: var(--accent);
+  color: var(--text, #e8edf5);
+  background: rgba(53, 224, 208, 0.08);
+}
+.preset-name { white-space: nowrap; }
+
+/*
+ * The diagram runs the same flex logic the panel does, at 58px wide.
+ *
+ * Drawing these by hand would have let them drift from what the overlay
+ * actually does; sharing the rules means a placement that moves on the panel
+ * moves here too.
+ */
+.pv {
+  display: flex;
+  gap: 3px;
+  width: 58px;
+  height: 32px;
+  padding: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: currentColor;
+}
+.pv i {
+  display: block;
+  background: currentColor;
+  border-radius: 1px;
+  opacity: 0.85;
+}
+
+.pv[data-layout="bar"] { flex-direction: row; }
+.pv[data-layout="bar"] i { width: 9px; height: 5px; }
+.pv[data-layout="bar"][data-align="left"] { justify-content: flex-start; }
+.pv[data-layout="bar"][data-align="center"] { justify-content: center; }
+.pv[data-layout="bar"][data-align="right"] { justify-content: flex-end; }
+.pv[data-layout="bar"][data-position="top"] { align-items: flex-start; }
+.pv[data-layout="bar"][data-position="middle"] { align-items: center; }
+.pv[data-layout="bar"][data-position="bottom"] { align-items: flex-end; }
+
+/* In a rail the two axes swap roles, exactly as they do on the panel. */
+.pv[data-layout="rail"] { flex-direction: column; }
+.pv[data-layout="rail"] i { width: 5px; height: 6px; }
+.pv[data-layout="rail"][data-position="top"] { justify-content: flex-start; }
+.pv[data-layout="rail"][data-position="middle"] { justify-content: center; }
+.pv[data-layout="rail"][data-position="bottom"] { justify-content: flex-end; }
+.pv[data-layout="rail"][data-align="left"] { align-items: flex-start; }
+.pv[data-layout="rail"][data-align="center"] { align-items: center; }
+.pv[data-layout="rail"][data-align="right"] { align-items: flex-end; }
+
+/* Dials are round, and there is room for fewer of them. */
+.pv[data-style="ring"] i,
+.pv[data-style="arc"] i {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50%;
+}

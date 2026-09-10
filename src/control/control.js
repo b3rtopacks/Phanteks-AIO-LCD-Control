@@ -135,6 +135,7 @@ function renderWidgetPicker() {
 
   el('overlay-enabled').checked = overlay.enabled === true;
   el('overlay-options').hidden = !overlayApplies || overlay.enabled !== true;
+  el('overlay-layout').value = overlay.layout || 'bar';
   el('overlay-position').value = overlay.position || 'bottom';
   el('overlay-align').value = overlay.align || 'left';
   el('overlay-style').value = overlay.style || 'tiles';
@@ -228,6 +229,82 @@ function renderWidgetPicker() {
   }
   list.replaceChildren(...sections);
   renderWidgetOrder();
+  renderOverlayPresets();
+}
+
+/**
+ * Named placements.
+ *
+ * Each is nothing more than the four controls below it set together - so a
+ * preset is a starting point you can then nudge, not a mode you are locked
+ * into. Kept deliberately few: a dozen near-identical variants is a worse
+ * answer than six that look plainly different from one another.
+ */
+const OVERLAY_PRESETS = [
+  { id: 'bottom-bar', name: 'Bottom bar',
+    config: { layout: 'bar', position: 'bottom', align: 'left', style: 'tiles', size: 'medium' } },
+  { id: 'centre-stage', name: 'Centre stage',
+    config: { layout: 'bar', position: 'bottom', align: 'center', style: 'tiles', size: 'medium' } },
+  { id: 'top-ticker', name: 'Top ticker',
+    config: { layout: 'bar', position: 'top', align: 'center', style: 'tiles', size: 'small' } },
+  { id: 'big-dials', name: 'Big dials',
+    config: { layout: 'bar', position: 'middle', align: 'center', style: 'ring', size: 'large' } },
+  { id: 'left-rail', name: 'Left rail',
+    config: { layout: 'rail', position: 'middle', align: 'left', style: 'tiles', size: 'small' } },
+  { id: 'right-rail', name: 'Right rail',
+    config: { layout: 'rail', position: 'middle', align: 'right', style: 'tiles', size: 'small' } },
+];
+
+/**
+ * Preset cards, each with a small diagram of where things land.
+ *
+ * The diagram is the same flex logic the panel uses, at 58px - so it cannot
+ * drift from what the overlay actually does the way a hand-drawn icon would.
+ */
+function renderOverlayPresets() {
+  const overlay = settings.overlay || {};
+  const host = el('overlay-presets');
+
+  const cards = OVERLAY_PRESETS.map((preset) => {
+    const { layout, position, align, style, size } = preset.config;
+
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'preset';
+    card.title = preset.name;
+
+    // Active when every key it sets already matches - so nudging one control
+    // afterwards correctly un-highlights it rather than lying.
+    const matches = Object.entries(preset.config).every(
+      ([key, value]) => (overlay[key] || '') === value
+    );
+    if (matches) {
+      card.classList.add('active');
+      card.setAttribute('aria-current', 'true');
+    }
+
+    const view = document.createElement('span');
+    view.className = 'pv';
+    view.dataset.layout = layout;
+    view.dataset.position = position;
+    view.dataset.align = align;
+    view.dataset.style = style;
+    view.dataset.size = size;
+    for (let i = 0; i < 3; i++) view.appendChild(document.createElement('i'));
+
+    const name = document.createElement('span');
+    name.className = 'preset-name';
+    name.textContent = preset.name;
+
+    card.addEventListener('click', () =>
+      patch({ overlay: { ...settings.overlay, ...preset.config } })
+    );
+
+    card.append(view, name);
+    return card;
+  });
+
+  host.replaceChildren(...cards);
 }
 
 /**
@@ -611,6 +688,9 @@ function wire() {
 
   el('overlay-enabled').addEventListener('change', (e) =>
     patch({ overlay: { ...settings.overlay, enabled: e.target.checked } })
+  );
+  el('overlay-layout').addEventListener('change', (e) =>
+    patch({ overlay: { ...settings.overlay, layout: e.target.value } })
   );
   el('overlay-position').addEventListener('change', (e) =>
     patch({ overlay: { ...settings.overlay, position: e.target.value } })

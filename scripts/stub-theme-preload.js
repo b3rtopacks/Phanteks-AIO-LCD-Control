@@ -19,6 +19,7 @@ const SETTINGS = {
   sensors: { cpu: true, gpu: true, memory: true, disk: true },
   overlay: {
     enabled: true,
+    layout: process.env.AIO_STUB_LAYOUT || 'bar',
     position: process.env.AIO_STUB_POSITION || 'bottom',
     align: process.env.AIO_STUB_ALIGN || 'left',
     style: process.env.AIO_STUB_STYLE || 'tiles',

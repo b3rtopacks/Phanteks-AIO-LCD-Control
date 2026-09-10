@@ -94,8 +94,10 @@ Panel.onData((data) => {
   const position = ['top', 'middle', 'bottom'].includes(cfg.position) ? cfg.position : 'bottom';
   const align = ['left', 'center', 'right'].includes(cfg.align) ? cfg.align : 'left';
   const style = ['tiles', 'ring', 'arc'].includes(cfg.style) ? cfg.style : 'tiles';
+  const layout = ['bar', 'rail'].includes(cfg.layout) ? cfg.layout : 'bar';
 
-  overlay.className = `overlay ${position} ${align} ${style} ${cfg.size || 'medium'}`;
+  overlay.className =
+    `overlay ${layout} ${position} ${align} ${style} ${cfg.size || 'medium'}`;
 
   // Sensor-backed widgets need a reading; clock and date do not.
   const ids = data.sensors

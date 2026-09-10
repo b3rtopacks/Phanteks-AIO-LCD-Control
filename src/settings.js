@@ -75,6 +75,14 @@ const DEFAULTS = {
    */
   overlay: {
     enabled: false,
+    /**
+     * How the row is arranged.
+     *
+     * 'bar' spans the width and reads left to right; 'rail' stacks down one
+     * side. Position and align keep their meanings in both - in a rail,
+     * align picks the side and position slides the stack up or down it.
+     */
+    layout: 'bar', // bar | rail
     position: 'bottom', // top | middle | bottom
     /** Horizontal placement within the row. */
     align: 'left', // left | center | right
