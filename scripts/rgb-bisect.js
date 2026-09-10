@@ -94,9 +94,8 @@ function writeSticks(light) {
   if (!isElevated()) {
     console.log('This needs an administrator prompt - stopping a service does.');
     console.log('');
-    console.log('  Right-click Start > Terminal (Admin), then:');
-    console.log('    cd ' + process.cwd());
-    console.log('    node scripts/rgb-bisect.js');
+    console.log('  Right-click Start > Terminal (Admin), then run:');
+    console.log('    node "' + __filename + '"');
     process.exitCode = 1;
     return;
   }
