@@ -1582,6 +1582,12 @@ function registerIpc() {
    * their refusal is reported rather than hidden - see src/rgb.js.
    */
   ipcMain.handle('rgb:read', () => mysticLight.read());
+  ipcMain.handle('rgb:setMode', (_event, mode) => {
+    const result = mysticLight.setMode(mode);
+    if (!result.ok) noteError(`RGB: ${result.error}`, 'rgb');
+    return result;
+  });
+
   ipcMain.handle('rgb:apply', (_event, hex, zone) => {
     const only = zone === 'all' || zone == null ? null : Number(zone);
     const result = mysticLight.apply(hex, Number.isFinite(only) ? only : null);

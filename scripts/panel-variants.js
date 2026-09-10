@@ -3,7 +3,7 @@
  * Which commit sequence actually makes the panel redraw?
  *
  * The panel is acknowledging frames but showing an old one, so a transfer
- * succeeding tells us nothing. Three variants, each a distinct colour, ten
+ * succeeding tells us nothing. Three variants, each a distinct color, ten
  * seconds apart so they can be told apart by eye:
  *
  *   RED    background image only, no media widget touched  (behaviour before
@@ -12,7 +12,7 @@
  *   BLUE   media widget set to mode 255 first              ("no media", per the
  *          protocol note in buildMediaWidgetPacket)
  *
- * Whichever colour appears is the sequence that works.
+ * Whichever color appears is the sequence that works.
  */
 
 const jpeg = require('jpeg-js');
@@ -65,7 +65,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(10000);
 
   d.close();
-  console.log('\ndone. Which colours appeared, and in what order?');
+  console.log('\ndone. Which colors appeared, and in what order?');
 })().catch((e) => {
   console.log('FAILED:', e.message.split('\n')[0]);
   process.exit(1);

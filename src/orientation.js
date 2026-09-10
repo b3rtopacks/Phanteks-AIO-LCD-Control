@@ -9,7 +9,7 @@
  * Sending a portrait image with direction 0 fits it into a landscape region,
  * which is what produced a rotated square instead of a full-height image. Each
  * variant below pairs a direction with the render size that matches it, in a
- * distinct colour, so the right combination is identifiable at a glance.
+ * distinct color, so the right combination is identifiable at a glance.
  *
  * SAFETY: only LcdDetail (42), LcdImage (40) and LcdInfo (48) are used, with
  * direction values 0-3 exactly as NexLinq uses them.
@@ -25,17 +25,17 @@ const HOLD_MS = 8000;
 
 /** Portrait render for odd directions, landscape for even. */
 const VARIANTS = [
-  { colour: 'red', direction: 0, w: LONG, h: SHORT },
-  { colour: 'green', direction: 1, w: SHORT, h: LONG },
-  { colour: 'purple', direction: 2, w: LONG, h: SHORT },
-  { colour: 'orange', direction: 3, w: SHORT, h: LONG },
+  { color: 'red', direction: 0, w: LONG, h: SHORT },
+  { color: 'green', direction: 1, w: SHORT, h: LONG },
+  { color: 'purple', direction: 2, w: LONG, h: SHORT },
+  { color: 'orange', direction: 3, w: SHORT, h: LONG },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
   console.log('Encoding patterns (one per direction)...');
-  for (const v of VARIANTS) v.image = buildOrientationPattern(v.w, v.h, v.colour);
+  for (const v of VARIANTS) v.image = buildOrientationPattern(v.w, v.h, v.color);
 
   const device = new LcdDevice();
   device.open();
@@ -49,7 +49,7 @@ async function main() {
   try {
     for (const [i, v] of VARIANTS.entries()) {
       console.log(
-        `[${i + 1}/4] ${v.colour.toUpperCase().padEnd(7)} direction=${v.direction}  render ${v.w}x${v.h}`
+        `[${i + 1}/4] ${v.color.toUpperCase().padEnd(7)} direction=${v.direction}  render ${v.w}x${v.h}`
       );
       try {
         await device.setConfig({
@@ -68,7 +68,7 @@ async function main() {
       await sleep(HOLD_MS);
     }
 
-    console.log('\nDone. Which colour filled the whole panel correctly,');
+    console.log('\nDone. Which color filled the whole panel correctly,');
     console.log('and where was the white square in that one?');
   } finally {
     device.close();

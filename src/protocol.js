@@ -244,7 +244,7 @@ function buildImagePacket(reportLength, { image, page, slot = BG_SLOT }) {
  *   [13]     direction (rotation)
  *   [14]     background mode - 0 selects the image layer
  *   [15]     flags: bit0 = fahrenheit, bit1 = flipLayout, bit2 = power
- *   [16..19] background colour, A R G B
+ *   [16..19] background color, A R G B
  */
 function buildConfigPacket(
   reportLength,
@@ -350,9 +350,33 @@ function buildVideoPacket(video, page) {
  *   [3]      hasText
  *   [4]      fontSize
  *   [5]      text length, [6..] text (max 50)
- *   [66..69] colour 1 ARGB, [70..73] colour 2 ARGB
+ *   [66..69] color 1 ARGB, [70..73] color 2 ARGB
  */
-function buildMediaWidgetPacket(reportLength, { layoutIndex = 1, index = 0, count = 1, mode = 1 } = {}) {
+function buildMediaWidgetPacket(
+  reportLength,
+  {
+    layoutIndex = 1,
+    index = 0,
+    count = 1,
+    mode = 1,
+    /*
+     * Text drawn by the PANEL, not by us.
+     *
+     * The payload has carried these fields all along and we have always sent
+     * them zeroed. If the firmware draws them over its own video playback,
+     * readouts stop costing the frame rate: today, switching the overlay on
+     * forces every frame through us at 8fps because we cannot paint on frames
+     * the panel decodes itself.
+     *
+     * 50 characters is the payload's limit.
+     */
+    text = '',
+    fontSize = 0,
+    position = 0,
+    color1 = 0,
+    color2 = 0,
+  } = {}
+) {
   const buf = Buffer.alloc(reportLength);
   buf[0] = HID_REPORT_ID;
   buf[1] = assertCommandAllowed(Cmd.LcdInfo);
@@ -365,11 +389,21 @@ function buildMediaWidgetPacket(reportLength, { layoutIndex = 1, index = 0, coun
   const payload = HID_HEADER_LEN;
   buf[payload + 0] = 3; // media widget
   buf[payload + 1] = mode; // 1 = video
-  buf[payload + 2] = 0; // position
-  buf[payload + 3] = 0; // no text
-  buf[payload + 4] = 0; // font size
-  buf[payload + 5] = 0; // text length
-  // Colours left at zero; they only matter when the widget draws text.
+  buf[payload + 2] = position;
+
+  const label = String(text || '').slice(0, 50);
+  buf[payload + 3] = label ? 1 : 0; // hasText
+  buf[payload + 4] = fontSize;
+  buf[payload + 5] = label.length;
+  if (label) buf.write(label, payload + 6, 'latin1');
+
+  // ARGB, and only consulted when the widget draws text. Guarded because the
+  // report length is a constructor option: a caller passing a short one would
+  // otherwise throw from deep inside Buffer rather than simply omitting them.
+  if (payload + 74 <= buf.length) {
+    buf.writeUInt32BE(color1 >>> 0, payload + 66);
+    buf.writeUInt32BE(color2 >>> 0, payload + 70);
+  }
   return buf;
 }
 

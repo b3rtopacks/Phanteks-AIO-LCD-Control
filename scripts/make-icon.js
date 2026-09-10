@@ -3,7 +3,7 @@
  * Generate assets/icon.png - the tray and installer icon.
  *
  * Written as a generator rather than a committed binary so the icon stays
- * editable in code and matches the theme's accent colour. PNG is simple enough
+ * editable in code and matches the theme's accent color. PNG is simple enough
  * to emit directly: signature, IHDR, one zlib-compressed IDAT, IEND.
  */
 
@@ -85,7 +85,7 @@ function main() {
   ihdr.writeUInt32BE(SIZE, 0);
   ihdr.writeUInt32BE(SIZE, 4);
   ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // colour type: RGBA
+  ihdr[9] = 6; // color type: RGBA
   ihdr[10] = 0; // deflate
   ihdr[11] = 0; // adaptive filtering
   ihdr[12] = 0; // no interlace

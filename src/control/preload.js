@@ -60,6 +60,9 @@ contextBridge.exposeInMainWorld('control', {
   rgbRead: () => ipcRenderer.invoke('rgb:read'),
   rgbApply: (hex, zone) => ipcRenderer.invoke('rgb:apply', hex, zone),
 
+  /** Lighting pattern: static, off, and whatever else this board has. */
+  rgbSetMode: (mode) => ipcRenderer.invoke('rgb:setMode', mode),
+
   /** Live status: fps, frame size, device identity, errors. */
   onStatus(callback) {
     const handler = (_event, status) => callback(status);

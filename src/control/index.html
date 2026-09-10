@@ -321,7 +321,7 @@
             </label>
 
             <p class="hint">
-              The accent colours every gauge, bar and dial across all themes and
+              The accent colors every gauge, bar and dial across all themes and
               the widget overlay — one value, because they all read the same
               custom property. A new theme picks it up for free.
             </p>
@@ -423,10 +423,15 @@
 
             <div id="rgb-controls" hidden>
               <label class="row">
-                <span class="key">Colour</span>
+                <span class="key">Pattern</span>
+                <select id="rgb-mode"></select>
+              </label>
+
+              <label class="row">
+                <span class="key">Color</span>
                 <span class="slider">
-                  <input type="color" id="rgb-colour" value="#35e0d0" />
-                  <output id="rgb-colour-out">#35e0d0</output>
+                  <input type="color" id="rgb-color" value="#35e0d0" />
+                  <output id="rgb-color-out">#35e0d0</output>
                 </span>
               </label>
 

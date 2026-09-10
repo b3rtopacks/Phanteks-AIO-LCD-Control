@@ -6,8 +6,8 @@
  * commits it but re-composites, which flickers on a stream. If the config
  * commits instead, the app can stream smoothly.
  *
- * This alternates two solid full-screen colours, committing only with config.
- * If the panel alternates, config commits. If it freezes on the first colour,
+ * This alternates two solid full-screen colors, committing only with config.
+ * If the panel alternates, config commits. If it freezes on the first color,
  * it does not. Nothing subtle to judge.
  *
  * SAFETY: uses only LcdImage (40), LcdDetail (42) and LcdInfo (48), with the
@@ -41,8 +41,8 @@ const config = (device) =>
   device.setConfig({ power: 1, brightness: 100, bgMode: 0, direction: DIRECTION });
 
 async function main() {
-  console.log('Encoding two solid colours...');
-  const colours = [
+  console.log('Encoding two solid colors...');
+  const colors = [
     { name: 'RED', image: solid(210, 30, 30) },
     { name: 'BLUE', image: solid(30, 70, 220) },
   ];
@@ -53,7 +53,7 @@ async function main() {
   try {
     // Establish background-image mode with a layout commit, once.
     await config(device);
-    await device.sendImage(colours[0].image, P.BG_SLOT);
+    await device.sendImage(colors[0].image, P.BG_SLOT);
     await device.setLayout(P.LAYOUT_FULLSCREEN, 200);
     console.log('\nPanel should now be RED (committed with the layout).');
     await sleep(1500);
@@ -61,14 +61,14 @@ async function main() {
     // Deliberately END ON BLUE. The final state is then decisive on its own:
     // no one has to watch it happen, and the answer survives walking away.
     console.log('\nNow sending BLUE, committed with CONFIG only...');
-    await device.sendImage(colours[1].image, P.BG_SLOT);
+    await device.sendImage(colors[1].image, P.BG_SLOT);
     await config(device);
     await sleep(1500);
 
     console.log('\n=== Look at the panel now ===');
     console.log('  BLUE -> config commits. Streaming will be smooth.');
     console.log('  RED  -> config does NOT commit; only the layout does.');
-    console.log('\nIt stays on that colour until something else is sent.');
+    console.log('\nIt stays on that color until something else is sent.');
   } finally {
     device.close();
   }

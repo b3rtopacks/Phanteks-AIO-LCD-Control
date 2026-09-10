@@ -758,7 +758,7 @@ function wire() {
   }
 
   /*
-   * Accent writes on 'change' rather than 'input'. A colour picker fires
+   * Accent writes on 'change' rather than 'input'. A color picker fires
    * 'input' continuously while the user drags, and each one is a settings
    * write plus a push to the panel - the output beside it updates live so the
    * choice is still visible while dragging.
@@ -1219,7 +1219,7 @@ function rgbBlockedHelp(result) {
     first =
       '<li><strong>Another program is driving this lighting: ' +
       competing.map((n) => `<em>${n}</em>`).join(', ') +
-      '.</strong> Any of them re-asserting its own colours looks exactly ' +
+      '.</strong> Any of them re-asserting its own colors looks exactly ' +
       'like this — the write lands and is overwritten before the read-back. ' +
       'Note that quitting the tray app does not stop the service behind it, ' +
       'which is what actually drives the lighting. ' +
@@ -1243,7 +1243,7 @@ function rgbBlockedHelp(result) {
 }
 
 const RGB_BLOCKED_HELP_HEAD = `
-  <strong>The colour did not stick.</strong>
+  <strong>The color did not stick.</strong>
   Writing it and reading the controller straight back gave the old value.
   That says the change did not take. It does not say why, so here are the
   candidates rather than a verdict.
@@ -1254,7 +1254,7 @@ const RGB_BLOCKED_HELP_HEAD = `
 /* The candidates that do not depend on what happens to be running. */
 const RGB_BLOCKED_HELP_TAIL = `
     <li><strong>Try it in MSI Center.</strong> This is the fastest way to tell
-        the two possibilities apart. If MSI Center changes the colour and this
+        the two possibilities apart. If MSI Center changes the color and this
         app cannot, the fault is here. If MSI Center cannot either, the board
         is refusing software control and no program will get through.</li>
     <li><strong>Check LED control in the UEFI.</strong> MSI boards carry an
@@ -1301,6 +1301,27 @@ async function refreshRgb() {
   // wrong-headedness that sent this project chasing PawnIO for days.
   blocked.hidden = true;
 
+  /*
+   * Pattern picker, built from the modes the controller actually accepted.
+   *
+   * Names come from the hardware being watched, not from a community Mystic
+   * Light table - those vary by board, and shipping "Wave" against a guessed
+   * number would be presenting it as fact. Unidentified ones stay numbered
+   * until someone looks at the board and says what they do.
+   */
+  const modeSelect = el('rgb-mode');
+  if (modeSelect && info.modes) {
+    modeSelect.replaceChildren(
+      ...info.modes.map((m) =>
+        Object.assign(document.createElement('option'), {
+          value: String(m.value),
+          textContent: m.known ? m.name : `${m.name} — not yet identified`,
+        })
+      )
+    );
+    modeSelect.value = String(info.mode);
+  }
+
   // Zone picker, plus swatches showing what each zone currently holds.
   const select = el('rgb-zone');
   const previous = select.value;
@@ -1319,22 +1340,36 @@ async function refreshRgb() {
     ...info.zones.map((z) => {
       const sw = document.createElement('span');
       sw.className = 'swatch';
-      sw.style.background = z.colour;
-      sw.title = `Zone ${z.index + 1} — ${z.colour}`;
+      sw.style.background = z.color;
+      sw.title = `Zone ${z.index + 1} — ${z.color}`;
       return sw;
     })
   );
 }
 
 function wireRgb() {
-  const colour = el('rgb-colour');
-  if (!colour) return;
+  const color = el('rgb-color');
+  if (!color) return;
 
-  colour.addEventListener('input', () => {
-    el('rgb-colour-out').value = colour.value;
+  color.addEventListener('input', () => {
+    el('rgb-color-out').value = color.value;
   });
 
   el('btn-rgb-refresh').addEventListener('click', refreshRgb);
+
+  el('rgb-mode').addEventListener('change', async (event) => {
+    const blocked = el('rgb-blocked');
+    const result = await window.control.rgbSetMode(Number(event.target.value));
+    if (result && result.ok) {
+      blocked.hidden = true;
+    } else {
+      // A clamped mode is rolled back by the module, so the select has to go
+      // back too rather than showing something the controller is not doing.
+      blocked.textContent = (result && result.error) || 'Could not change the pattern.';
+      blocked.hidden = false;
+      if (result && Number.isInteger(result.mode)) event.target.value = String(result.mode);
+    }
+  });
 
   el('btn-rgb-apply').addEventListener('click', async () => {
     const button = el('btn-rgb-apply');
@@ -1342,7 +1377,7 @@ function wireRgb() {
     button.disabled = true;
     button.textContent = 'Applying…';
 
-    const result = await window.control.rgbApply(colour.value, el('rgb-zone').value);
+    const result = await window.control.rgbApply(color.value, el('rgb-zone').value);
 
     if (result && result.ok) {
       blocked.hidden = true;

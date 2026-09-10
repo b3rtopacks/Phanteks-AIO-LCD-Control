@@ -2,8 +2,8 @@
 /*
  * Is the panel accepting and displaying frames right now?
  *
- * Bypasses the whole app: opens the device, sends three solid colours a second
- * apart, closes. If the screen changes colour the transport and the panel are
+ * Bypasses the whole app: opens the device, sends three solid colors a second
+ * apart, closes. If the screen changes color the transport and the panel are
  * both fine and the fault is in what the app is choosing to send. If it does
  * not, the fault is below the app.
  *

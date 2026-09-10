@@ -60,7 +60,7 @@ const config = (device) =>
 
 const STRATEGIES = [
   {
-    colour: 'red',
+    color: 'red',
     label: 'image + layout every frame (baseline - expected to flicker)',
     async send(device, image) {
       await device.sendImage(image, P.BG_SLOT);
@@ -68,7 +68,7 @@ const STRATEGIES = [
     },
   },
   {
-    colour: 'green',
+    color: 'green',
     label: 'image + config every frame (lighter commit?)',
     async send(device, image) {
       await device.sendImage(image, P.BG_SLOT);
@@ -76,14 +76,14 @@ const STRATEGIES = [
     },
   },
   {
-    colour: 'purple',
+    color: 'purple',
     label: 'image only (expected: no update at all)',
     async send(device, image) {
       await device.sendImage(image, P.BG_SLOT);
     },
   },
   {
-    colour: 'orange',
+    color: 'orange',
     label: 'image + layout, paced with a pause after the commit',
     async send(device, image) {
       await device.sendImage(image, P.BG_SLOT);
@@ -97,14 +97,14 @@ async function main() {
   console.log('Encoding animation frames...');
   const frames = {};
   for (const s of STRATEGIES) {
-    frames[s.colour] = Array.from({ length: FRAMES }, (_, i) => frame(s.colour, i, FRAMES));
+    frames[s.color] = Array.from({ length: FRAMES }, (_, i) => frame(s.color, i, FRAMES));
   }
 
   const device = new LcdDevice();
   device.open();
 
   console.log('\nEach strategy sweeps a WHITE BAR left to right for a few seconds.');
-  console.log('For each colour, note TWO things:');
+  console.log('For each color, note TWO things:');
   console.log('  1. does the bar MOVE (is the panel updating at all)?');
   console.log('  2. does the picture FLICKER while it moves?\n');
 
@@ -115,11 +115,11 @@ async function main() {
     await device.setLayout(P.LAYOUT_FULLSCREEN, 200);
 
     for (const [i, strategy] of STRATEGIES.entries()) {
-      console.log(`[${i + 1}/4] ${strategy.colour.toUpperCase().padEnd(7)} ${strategy.label}`);
+      console.log(`[${i + 1}/4] ${strategy.color.toUpperCase().padEnd(7)} ${strategy.label}`);
       const started = Date.now();
       for (let step = 0; step < FRAMES; step++) {
         try {
-          await strategy.send(device, frames[strategy.colour][step]);
+          await strategy.send(device, frames[strategy.color][step]);
         } catch (err) {
           console.log(`      FAILED: ${err.message}`);
           break;
@@ -130,7 +130,7 @@ async function main() {
       await sleep(700);
     }
 
-    console.log('\nWhich colours MOVED, and which of those were free of flicker?');
+    console.log('\nWhich colors MOVED, and which of those were free of flicker?');
   } finally {
     device.close();
   }

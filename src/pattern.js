@@ -3,7 +3,7 @@
  * Test-pattern generator.
  *
  * Each pattern is a flat tint with a single white corner marker, so a glance at
- * the panel answers two questions at once: which variant produced it (colour),
+ * the panel answers two questions at once: which variant produced it (color),
  * and how the image is oriented (where the white square landed).
  */
 

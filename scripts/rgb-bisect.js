@@ -6,9 +6,9 @@
  *
  * Why this exists: the failure signature ("write it, read it back, get the old
  * value") is produced identically by a kernel-driver conflict and by another
- * program re-asserting its own colours. Guessing between them cost days. This
+ * program re-asserting its own colors. Guessing between them cost days. This
  * stops one candidate at a time, attempts a real write, reads it back, and
- * says which one - if any - lets the colour stick.
+ * says which one - if any - lets the color stick.
  *
  * SAFETY
  *   - Only the vendor lighting/sensor services listed below are ever touched.
@@ -16,7 +16,7 @@
  *     Ctrl-C or a crash.
  *   - MsIo is deliberately NOT in the list: MSI Center reaches the board
  *     through it, so stopping it would remove the thing we are testing against.
- *   - The colour is put back at the end if a write ever succeeded.
+ *   - The color is put back at the end if a write ever succeeded.
  */
 const { execFileSync } = require('child_process');
 const { MysticLight } = require('../src/rgb');
@@ -30,7 +30,7 @@ const CANDIDATES = [
   { name: 'PawnIO', why: 'ring-0 driver, the long-running theory' },
 ];
 
-/** A colour nothing is likely to already be showing, so a match means ours. */
+/** A color nothing is likely to already be showing, so a match means ours. */
 const PROBE = '#1e6fff';
 
 const sc = (verb, name) => {
@@ -69,7 +69,7 @@ function isElevated() {
   }
 }
 
-/** Write the probe colour and report whether it actually stuck. */
+/** Write the probe color and report whether it actually stuck. */
 function writeSticks(light) {
   const result = light.apply(PROBE);
   if (result.ok) return { stuck: true };
@@ -108,10 +108,10 @@ function writeSticks(light) {
   }
 
   const before = light.read();
-  const original = before && before.zones && before.zones[0] && before.zones[0].colour;
+  const original = before && before.zones && before.zones[0] && before.zones[0].color;
   console.log(`Controller: ${before.product} - ${before.zones.length} zones`);
-  console.log(`Current colour: ${original}`);
-  console.log(`Probe colour:   ${PROBE}\n`);
+  console.log(`Current color: ${original}`);
+  console.log(`Probe color:   ${PROBE}\n`);
 
   const stopped = [];
   const restore = () => {
@@ -163,7 +163,7 @@ function writeSticks(light) {
       await wait(1500); // let it actually release
 
       const test = writeSticks(light);
-      console.log(test.stuck ? 'COLOUR STUCK' : `still blocked (${test.why})`);
+      console.log(test.stuck ? 'COLOR STUCK' : `still blocked (${test.why})`);
       if (test.stuck) { culprit = c; break; }
       ruledOut.push(c.name);
     }
@@ -172,7 +172,7 @@ function writeSticks(light) {
     if (culprit) {
       console.log(`ANSWER: ${culprit.name} was blocking lighting writes.`);
       console.log(`        (${culprit.why})`);
-      console.log('\nWith it stopped, set the colours you want - they live in the');
+      console.log('\nWith it stopped, set the colors you want - they live in the');
       console.log('controller, so they persist once written.');
     } else if (untested.length) {
       console.log('ANSWER: inconclusive - a candidate could not be tested.');
@@ -204,7 +204,7 @@ function writeSticks(light) {
     console.log('-'.repeat(58));
 
     if (original && culprit) {
-      console.log(`\nPutting the original colour (${original}) back.`);
+      console.log(`\nPutting the original color (${original}) back.`);
       light.apply(original);
     }
   } finally {

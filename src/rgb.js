@@ -18,7 +18,7 @@
  *      mode|  zone 0  |  zone 1  |  zone 2  |    ?     |    |speed|
  *
  *     Three zones, confirmed independent by setting each to a different
- *     colour and reading them back separately.
+ *     color and reading them back separately.
  *   - Reports 0x90-0x93 and 0xb0-0xb3 return 302 bytes describing fifteen
  *     zones. THEY ARE STALE. MSI Center was made to set the LEDs green while
  *     0x90 was watched, and it went on reading ff 00 00 - red - which it had
@@ -32,7 +32,7 @@
  * a report the controller does not act on, so every write was silently
  * dropped no matter what else was running. The driver was uninstalled and the
  * machine cold power-cycled chasing that theory before anyone checked the
- * simplest thing: whether MSI Center could still set the colour. It could,
+ * simplest thing: whether MSI Center could still set the color. It could,
  * which meant the hardware was fine and the fault was here all along.
  *
  * "Our independent write failed too" is not evidence that the app is innocent.
@@ -69,17 +69,17 @@ const DECLARED_FEATURE_LEN = 761;
 
 /*
  * Layout of the live block, found by diffing the report before and after MSI
- * Center changed the colour:
+ * Center changed the color:
  *
  *   offset 273  05 | rr gg bb | rr gg bb | rr gg bb | ff ff ff | 03 | b5 | 00
  *               mode|  zone 0  |  zone 1  |  zone 2  |     ?    |    |speed|
  *
  * Three zones, not the fifteen 0x90 reports. Each was set to a different
- * colour and read back independently to confirm they are separate.
+ * color and read back independently to confirm they are separate.
  */
 const BLOCK_AT = 273;
 const OFF_MODE = 0;
-const OFF_COLOURS = 1;
+const OFF_COLORS = 1;
 const OFF_SPEED = 14;
 const ZONE_COUNT = 3;
 const ZONE_BYTES = 3;
@@ -173,14 +173,14 @@ function parseZones(buf) {
   const mode = buf[BLOCK_AT + OFF_MODE];
   const speed = buf[BLOCK_AT + OFF_SPEED];
   for (let i = 0; i < ZONE_COUNT; i++) {
-    const at = BLOCK_AT + OFF_COLOURS + i * ZONE_BYTES;
+    const at = BLOCK_AT + OFF_COLORS + i * ZONE_BYTES;
     if (at + ZONE_BYTES > buf.length) break;
     zones.push({
       index: i,
       offset: at,
       mode,
       speed,
-      colour1: [buf[at], buf[at + 1], buf[at + 2]],
+      color1: [buf[at], buf[at + 1], buf[at + 2]],
     });
   }
   return zones;
@@ -195,8 +195,8 @@ function parseZonesLegacy(buf) {
       offset: off,
       mode: buf[off + OFF_MODE],
       speed: buf[off + OFF_SPEED],
-      colour1: [buf[off + OFF_COLOUR1], buf[off + OFF_COLOUR1 + 1], buf[off + OFF_COLOUR1 + 2]],
-      colour2: [buf[off + OFF_COLOUR2], buf[off + OFF_COLOUR2 + 1], buf[off + OFF_COLOUR2 + 2]],
+      color1: [buf[off + OFF_COLOR1], buf[off + OFF_COLOR1 + 1], buf[off + OFF_COLOR1 + 2]],
+      color2: [buf[off + OFF_COLOR2], buf[off + OFF_COLOR2 + 1], buf[off + OFF_COLOR2 + 2]],
     });
   }
   return zones;
@@ -212,6 +212,31 @@ function parseHex(value) {
   const n = parseInt(m[1], 16);
   return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
 }
+
+/**
+ * The lighting modes this controller has.
+ *
+ * Found by writing each value and reading it back: 0-10 stick, 11 and above
+ * clamp to 0. The names are NOT from a community Mystic Light table - those
+ * differ by board, and labelling a guess "Wave" in the UI would present it as
+ * fact. Anything not yet identified on this board by eye stays a number.
+ *
+ * Mode 0 blanks the LEDs even with colors set, so it is named on that
+ * evidence; the rest are numbered until someone watches them.
+ */
+const MODES = [
+  { value: 0, name: 'Off', known: true },
+  { value: 1, name: 'Mode 1', known: false },
+  { value: 2, name: 'Mode 2', known: false },
+  { value: 3, name: 'Mode 3', known: false },
+  { value: 4, name: 'Mode 4', known: false },
+  { value: 5, name: 'Static', known: true },
+  { value: 6, name: 'Mode 6', known: false },
+  { value: 7, name: 'Mode 7', known: false },
+  { value: 8, name: 'Mode 8', known: false },
+  { value: 9, name: 'Mode 9', known: false },
+  { value: 10, name: 'Mode 10', known: false },
+];
 
 class MysticLight {
   constructor() {
@@ -240,12 +265,15 @@ class MysticLight {
         index: z.index,
         mode: z.mode,
         speed: z.speed,
-        colour: toHex(z.colour1),
+        color: toHex(z.color1),
       }));
       return {
         available: true,
         product: this.info.product,
         zones,
+        mode: buf[BLOCK_AT + OFF_MODE],
+        speed: buf[BLOCK_AT + OFF_SPEED],
+        modes: MODES,
         pawnIo: pawnIoLoaded(),
         competing: competingLightingApps(),
         raw: buf.toString('hex'),
@@ -258,7 +286,7 @@ class MysticLight {
   }
 
   /**
-   * Set every zone (or one) to a colour.
+   * Set every zone (or one) to a color.
    *
    * Success is judged by READING BACK, not by the write returning. The driver
    * accepts a report the controller then ignores, so a write that "worked" is
@@ -267,9 +295,59 @@ class MysticLight {
    * @param {string} hex      '#rrggbb'
    * @param {number|null} only  zone index, or null for all
    */
+  /**
+   * Switch the lighting mode, leaving colors and everything else alone.
+   *
+   * Verified by reading back, like apply(): values outside the accepted range
+   * are silently clamped to 0 by the controller, which would otherwise look
+   * like the mode having been set.
+   */
+  setMode(value) {
+    const wanted = Number(value);
+    if (!Number.isInteger(wanted) || wanted < 0) {
+      return { ok: false, error: 'Mode must be a whole number.' };
+    }
+    if (!this.detect()) return { ok: false, error: 'No controller found.' };
+
+    let handle;
+    try {
+      handle = new HID.HID(this.info.path);
+      const out = Buffer.from(handle.getFeatureReport(CONFIG_REPORT, DECLARED_FEATURE_LEN));
+      const before = out[BLOCK_AT + OFF_MODE];
+      out[BLOCK_AT + OFF_MODE] = wanted;
+      handle.sendFeatureReport(out);
+
+      const after = Buffer.from(handle.getFeatureReport(CONFIG_REPORT, DECLARED_FEATURE_LEN));
+      const got = after[BLOCK_AT + OFF_MODE];
+      if (got === wanted) return { ok: true, mode: got };
+
+      /*
+       * Put the previous mode back.
+       *
+       * An out-of-range value clamps to 0, and 0 blanks the LEDs - so asking
+       * for a mode that does not exist used to turn the lighting off and leave
+       * it off. Failing should not change anything.
+       */
+      const previous = Buffer.from(out);
+      previous[BLOCK_AT + OFF_MODE] = before;
+      handle.sendFeatureReport(previous);
+
+      return {
+        ok: false,
+        rejected: true,
+        mode: before,
+        error: `This controller has no mode ${wanted} - it clamped to ${got}, so the previous mode was put back.`,
+      };
+    } catch (err) {
+      return { ok: false, error: err.message.split('\n')[0] };
+    } finally {
+      if (handle) try { handle.close(); } catch { /* already gone */ }
+    }
+  }
+
   apply(hex, only = null) {
     const rgb = parseHex(hex);
-    if (!rgb) return { ok: false, error: 'Colour must be #rrggbb.' };
+    if (!rgb) return { ok: false, error: 'Color must be #rrggbb.' };
     if (!this.detect()) return { ok: false, error: 'No controller found.' };
 
     let handle;
@@ -278,7 +356,7 @@ class MysticLight {
       const before = Buffer.from(handle.getFeatureReport(CONFIG_REPORT, DECLARED_FEATURE_LEN));
 
       /*
-       * Copy the report and change nothing but the colour bytes.
+       * Copy the report and change nothing but the color bytes.
        *
        * The old code rebuilt a padded 761-byte buffer and rewrote whole 20-byte
        * zone blocks. Sending back exactly what was read, with three bytes per
@@ -290,7 +368,7 @@ class MysticLight {
       let touched = 0;
       for (let i = 0; i < ZONE_COUNT; i++) {
         if (only !== null && i !== only) continue;
-        const at = BLOCK_AT + OFF_COLOURS + i * ZONE_BYTES;
+        const at = BLOCK_AT + OFF_COLORS + i * ZONE_BYTES;
         if (at + ZONE_BYTES > out.length) break;
         out[at] = rgb[0];
         out[at + 1] = rgb[1];
@@ -306,9 +384,9 @@ class MysticLight {
       const applied = parseZones(after).some(
         (z) =>
           (only === null || z.index === only) &&
-          z.colour1[0] === rgb[0] &&
-          z.colour1[1] === rgb[1] &&
-          z.colour1[2] === rgb[2]
+          z.color1[0] === rgb[0] &&
+          z.color1[1] === rgb[1] &&
+          z.color1[2] === rgb[2]
       );
 
       return applied
@@ -317,7 +395,7 @@ class MysticLight {
             ok: false,
             rejected: true,
             competing: competingLightingApps(),
-            error: 'The colour did not stick: reading the controller back gave the old value.',
+            error: 'The color did not stick: reading the controller back gave the old value.',
           };
     } catch (err) {
       return { ok: false, error: err.message.split('\n')[0] };
@@ -326,6 +404,6 @@ class MysticLight {
 }
 
 module.exports = {
-  MysticLight, findDevice, parseZones, parseHex, toHex, pawnIoLoaded,
+  MysticLight, MODES, findDevice, parseZones, parseHex, toHex, pawnIoLoaded,
   competingLightingApps, VENDOR_ID, PRODUCT_ID,
 };

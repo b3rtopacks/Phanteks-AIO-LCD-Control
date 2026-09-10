@@ -3,7 +3,7 @@
  * First write to the display: push a test pattern to the background layer.
  *
  * The pattern is designed to answer questions no descriptor can:
- *   - distinctly coloured corners reveal rotation and mirroring
+ *   - distinctly colored corners reveal rotation and mirroring
  *   - a vertical gradient reveals which end is "up"
  *   - a centre bar and edge rules reveal scaling and cropping
  *
@@ -111,7 +111,7 @@ async function main() {
     console.log('Look at the screen. Expected:');
     console.log('  - blue gradient, brightest at the top');
     console.log('  - corners: TL red, TR green, BL blue, BR white');
-    console.log('  - a colour ramp across the middle');
+    console.log('  - a color ramp across the middle');
     console.log('  - a thin white border, and yellow ticks down the left edge');
   } finally {
     device.close();

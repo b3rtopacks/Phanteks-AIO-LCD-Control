@@ -11,7 +11,7 @@
  *   { icon, label, value, unit, sub, level }
  *
  * `level` is a raw Celsius or percentage figure used only for warn/hot
- * colouring, kept separate from `value` so unit conversion can never move a
+ * coloring, kept separate from `value` so unit conversion can never move a
  * threshold.
  */
 

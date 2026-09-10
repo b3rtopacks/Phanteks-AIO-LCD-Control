@@ -7,7 +7,7 @@
  * layout index composites a full-screen background, and whether the panel
  * re-renders when it receives the image or only when it receives a layout.
  *
- * Each variant paints a different colour, so identifying the winner needs only
+ * Each variant paints a different color, so identifying the winner needs only
  * a glance rather than one run per hypothesis.
  *
  * SAFETY: uses only LcdDetail (42), LcdInfo (48) and LcdImage (40) - the same
@@ -25,7 +25,7 @@ const HOLD_MS = 7000;
 
 const VARIANTS = [
   {
-    colour: 'red',
+    color: 'red',
     label: 'layout 0, then image  (the ordering already tried - control)',
     run: async (d, img) => {
       await d.setLayout(0);
@@ -33,7 +33,7 @@ const VARIANTS = [
     },
   },
   {
-    colour: 'green',
+    color: 'green',
     label: 'image, then layout 0  (panel may only composite on LcdInfo)',
     run: async (d, img) => {
       await d.sendImage(img);
@@ -41,7 +41,7 @@ const VARIANTS = [
     },
   },
   {
-    colour: 'purple',
+    color: 'purple',
     label: 'layout 8, then image  (8 is what configs.xml was using)',
     run: async (d, img) => {
       await d.setLayout(8);
@@ -49,7 +49,7 @@ const VARIANTS = [
     },
   },
   {
-    colour: 'orange',
+    color: 'orange',
     label: 'image, then layout 8',
     run: async (d, img) => {
       await d.sendImage(img);
@@ -63,22 +63,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   console.log('Encoding test patterns...');
   const images = new Map(
-    VARIANTS.map((v) => [v.colour, buildPattern(WIDTH, HEIGHT, v.colour)])
+    VARIANTS.map((v) => [v.color, buildPattern(WIDTH, HEIGHT, v.color)])
   );
 
   const device = new LcdDevice();
   device.open();
   console.log('Device open.\n');
   console.log('Watch the screen. Each step holds for 7 seconds.');
-  console.log('Note the COLOUR of any step that shows a flat tint with a white');
+  console.log('Note the COLOR of any step that shows a flat tint with a white');
   console.log('corner square - and note WHICH corner the white square is in.\n');
 
   try {
     await device.setConfig({ power: 1, brightness: 100, bgMode: 0, direction: 0 });
 
     for (const [i, variant] of VARIANTS.entries()) {
-      const image = images.get(variant.colour);
-      console.log(`[${i + 1}/${VARIANTS.length}] ${variant.colour.toUpperCase()} - ${variant.label}`);
+      const image = images.get(variant.color);
+      console.log(`[${i + 1}/${VARIANTS.length}] ${variant.color.toUpperCase()} - ${variant.label}`);
       try {
         await variant.run(device, image);
         console.log(`      sent (${image.length}B), holding ${HOLD_MS / 1000}s...`);
@@ -88,7 +88,7 @@ async function main() {
       await sleep(HOLD_MS);
     }
 
-    console.log('\nDone. Which colour showed up, and where was the white square?');
+    console.log('\nDone. Which color showed up, and where was the white square?');
     console.log('If none appeared, say so - that rules out all four orderings.');
   } finally {
     device.close();

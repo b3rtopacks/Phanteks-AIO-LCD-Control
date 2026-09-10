@@ -22,10 +22,10 @@ const DIRECTION = 3; // the setting that rendered a round circle
 const HOLD_MS = 8000;
 
 const VARIANTS = [
-  { colour: 'red', arrow: 'up' },
-  { colour: 'green', arrow: 'right' },
-  { colour: 'purple', arrow: 'down' },
-  { colour: 'orange', arrow: 'left' },
+  { color: 'red', arrow: 'up' },
+  { color: 'green', arrow: 'right' },
+  { color: 'purple', arrow: 'down' },
+  { color: 'orange', arrow: 'left' },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,7 +33,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   console.log('Encoding arrow patterns...');
   for (const v of VARIANTS) {
-    v.image = buildOrientationPattern(WIDTH, HEIGHT, v.colour, v.arrow);
+    v.image = buildOrientationPattern(WIDTH, HEIGHT, v.color, v.arrow);
   }
 
   const device = new LcdDevice();
@@ -41,7 +41,7 @@ async function main() {
 
   console.log(`\nAll four use direction=${DIRECTION}, render ${WIDTH}x${HEIGHT}.`);
   console.log('Only the arrow direction in the source image changes.\n');
-  console.log('ONE question: which colour has the arrow pointing UP the panel,');
+  console.log('ONE question: which color has the arrow pointing UP the panel,');
   console.log('toward the top as you look at it?\n');
 
   try {
@@ -54,14 +54,14 @@ async function main() {
 
     for (const [i, v] of VARIANTS.entries()) {
       console.log(
-        `[${i + 1}/4] ${v.colour.toUpperCase().padEnd(7)} arrow drawn pointing ${v.arrow.toUpperCase()}`
+        `[${i + 1}/4] ${v.color.toUpperCase().padEnd(7)} arrow drawn pointing ${v.arrow.toUpperCase()}`
       );
       await device.sendImage(v.image, P.BG_SLOT);
       await device.setLayout(P.LAYOUT_FULLSCREEN);
       await sleep(HOLD_MS);
     }
 
-    console.log('\nDone. Which colour looked like it pointed UP?');
+    console.log('\nDone. Which color looked like it pointed UP?');
   } finally {
     device.close();
   }

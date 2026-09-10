@@ -3,7 +3,7 @@
  * Find out which lighting modes this controller actually has.
  *
  * The live block's first byte is a mode selector - it reads 05 with the board
- * doing plain static colour. What the other values mean is not documented, and
+ * doing plain static color. What the other values mean is not documented, and
  * the community mappings for Mystic Light vary by board, so rather than borrow
  * a table and label guesses as facts, ask the hardware.
  *
@@ -12,7 +12,7 @@
  *   walk              hold each accepted mode for a few seconds so it can be
  *                     named by looking at the board.
  *
- * The original mode and colours are written back at the end, including on
+ * The original mode and colors are written back at the end, including on
  * Ctrl-C. Nothing here is persistent anyway - the controller returns to
  * firmware state at boot.
  */
@@ -41,14 +41,14 @@ function setMode(h, value) {
   h.sendFeatureReport(out);
 }
 
-const OFF_COLOURS = 1;
+const OFF_COLORS = 1;
 const ZONES = 3;
 
-/** Paint all three zones one colour, leaving mode and everything else alone. */
-function setColour(h, rgb) {
+/** Paint all three zones one color, leaving mode and everything else alone. */
+function setColor(h, rgb) {
   const out = readReport(h);
   for (let i = 0; i < ZONES; i++) {
-    const at = BLOCK_AT + OFF_COLOURS + i * 3;
+    const at = BLOCK_AT + OFF_COLORS + i * 3;
     out[at] = rgb[0];
     out[at + 1] = rgb[1];
     out[at + 2] = rgb[2];
@@ -69,9 +69,9 @@ async function announce(h, value) {
   setMode(h, 5);
   await wait(150);
   for (let i = 0; i <= value; i++) {
-    setColour(h, [255, 255, 255]);
+    setColor(h, [255, 255, 255]);
     await wait(180);
-    setColour(h, [0, 0, 0]);
+    setColor(h, [0, 0, 0]);
     await wait(240);
   }
   await wait(500);
@@ -115,14 +115,14 @@ async function announce(h, value) {
 `);
     await announce(h, which);
     setMode(h, which);
-    setColour(h, [255, 40, 0]);
+    setColor(h, [255, 40, 0]);
     for (let left = seconds; left > 0; left--) {
       process.stdout.write(`  ${left}s remaining   `);
       await wait(1000);
     }
     console.log('\n');
     restore();
-    console.log(`Restored mode ${originalMode} and the original colours.`);
+    console.log(`Restored mode ${originalMode} and the original colors.`);
     try { h.close(); } catch { /* already gone */ }
     return;
   }
@@ -141,7 +141,7 @@ async function announce(h, value) {
     for (let value = 0; value <= upTo; value++) {
       if (mode === 'walk') await announce(h, value);
       setMode(h, value);
-      if (mode === 'walk') setColour(h, [255, 40, 0]); // a colour that shows motion
+      if (mode === 'walk') setColor(h, [255, 40, 0]); // a color that shows motion
       await wait(mode === 'walk' ? 5000 : 220);
       const got = readReport(h)[BLOCK_AT + OFF_MODE];
 
@@ -163,7 +163,7 @@ async function announce(h, value) {
     }
   } finally {
     restore();
-    console.log(`\nRestored mode ${originalMode} and the original colours.`);
+    console.log(`\nRestored mode ${originalMode} and the original colors.`);
     try { h.close(); } catch { /* already gone */ }
   }
 })().catch((e) => {

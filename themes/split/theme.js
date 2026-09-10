@@ -13,7 +13,7 @@
 
 const el = (id) => document.getElementById(id);
 
-/** Fill one row: value, unit, secondary text, bar and severity colour. */
+/** Fill one row: value, unit, secondary text, bar and severity color. */
 function row(id, { value, unit, sub, pct, level, warnAt, hotAt }) {
   const node = el(`row-${id}`);
   if (!node) return;

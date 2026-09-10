@@ -4,12 +4,12 @@
  *
  * Report 0x90 - which this project has read and written all along - does not
  * reflect the lighting: MSI Center set the LEDs green and 0x90 still read red.
- * The live colour is in report 0x50/0x51 at offset 274, three RGB triplets,
+ * The live color is in report 0x50/0x51 at offset 274, three RGB triplets,
  * inside a 16-byte block whose mode byte reads 05.
  *
  * This changes ONLY those nine bytes, leaving every other byte exactly as read,
  * then reads back to see whether it took. The full report is saved first and
- * restored on request, and the colours are volatile anyway - a reboot returns
+ * restored on request, and the colors are volatile anyway - a reboot returns
  * whatever the firmware holds.
  */
 const HID = require('node-hid');
@@ -19,7 +19,7 @@ const path = require('path');
 const VENDOR_ID = 0x0db0;
 const PRODUCT_ID = 0x0076;
 const LIVE_REPORTS = [0x50, 0x51];
-const COLOUR_AT = 274;
+const COLOR_AT = 274;
 const TRIPLETS = 3;
 
 const BACKUP = path.join(process.env.APPDATA, 'aio-lcd', 'mysticlight-0x50-before.json');
@@ -33,13 +33,13 @@ function open() {
 }
 
 /** Write `rgb` into every triplet of `report`, leaving all else untouched. */
-function writeColour(handle, report, rgb) {
+function writeColor(handle, report, rgb) {
   const before = Buffer.from(handle.getFeatureReport(report, 761));
-  const out = Buffer.from(before); // exact copy: change nothing but the colour
+  const out = Buffer.from(before); // exact copy: change nothing but the color
   for (let t = 0; t < TRIPLETS; t++) {
-    out[COLOUR_AT + t * 3] = rgb[0];
-    out[COLOUR_AT + t * 3 + 1] = rgb[1];
-    out[COLOUR_AT + t * 3 + 2] = rgb[2];
+    out[COLOR_AT + t * 3] = rgb[0];
+    out[COLOR_AT + t * 3 + 1] = rgb[1];
+    out[COLOR_AT + t * 3 + 2] = rgb[2];
   }
   handle.sendFeatureReport(out);
   return before;
@@ -63,20 +63,20 @@ function writeColour(handle, report, rgb) {
 
     for (const id of LIVE_REPORTS) {
       const label = '0x' + id.toString(16);
-      const before = writeColour(handle, id, rgb);
+      const before = writeColor(handle, id, rgb);
       await wait(400);
       const after = Buffer.from(handle.getFeatureReport(id, 761));
 
       const want = Buffer.from([rgb[0], rgb[1], rgb[2]]);
-      const stuck = after.slice(COLOUR_AT, COLOUR_AT + 3).equals(want);
+      const stuck = after.slice(COLOR_AT, COLOR_AT + 3).equals(want);
 
       console.log(`report ${label}`);
-      console.log('  before: ' + show(before, COLOUR_AT));
-      console.log('  after:  ' + show(after, COLOUR_AT));
-      console.log('  ' + (stuck ? '*** COLOUR STUCK ***' : 'unchanged - write ignored'));
+      console.log('  before: ' + show(before, COLOR_AT));
+      console.log('  after:  ' + show(after, COLOR_AT));
+      console.log('  ' + (stuck ? '*** COLOR STUCK ***' : 'unchanged - write ignored'));
       console.log();
       if (stuck) {
-        console.log('The write path is report ' + label + ', offset ' + COLOUR_AT + '.');
+        console.log('The write path is report ' + label + ', offset ' + COLOR_AT + '.');
         return;
       }
     }
