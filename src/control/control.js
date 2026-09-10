@@ -1201,41 +1201,6 @@ function wireTabs() {
  * Shown in the UI rather than buried in a log, because every one of these is
  * a physical action only the user can take.
  */
-/**
- * Shown as soon as the tab opens, when PawnIO is resident.
- *
- * The lighting itself is stored in the controller, so this is a workflow note
- * rather than a fault: set the colours once with the driver unloaded and they
- * persist, including across reboots with it loaded again.
- */
-const RGB_PAWNIO_WARNING = `
-  <strong>PawnIO is loaded — lighting changes will be ignored.</strong>
-  That is the ring-0 driver LibreHardwareMonitor uses for CPU temperature, and
-  while it is resident this board drops lighting writes from any program, MSI
-  Center included.
-  <details>
-    <summary>How to clear it</summary>
-  <ol>
-    <li>Exit LibreHardwareMonitor and untick its auto-start — the tickbox is
-        under <strong>Startup</strong> on the App tab, and again beside CPU
-        temperature on Readouts.</li>
-    <li>Unload the driver. It is demand-loaded but stays resident once started,
-        so closing LibreHardwareMonitor does not shift it — and neither does
-        shutting the PC down, if Windows <strong>Fast Startup</strong> is on:
-        that hibernates the kernel and restores it on power-up, this driver
-        included. Run <code>sc.exe stop PawnIO</code> in an administrator
-        prompt, or use Start &rsaquo; <strong>Restart</strong>, the one power
-        option that always does a full boot.
-        <em>The <code>.exe</code> matters:</em> in PowerShell, bare
-        <code>sc</code> is an alias for <code>Set-Content</code>, so
-        <code>sc stop PawnIO</code> silently writes a file called
-        <code>stop</code> and leaves the driver running.</li>
-    <li>Set the colours you want, here or in MSI Center.</li>
-    <li>Turn CPU temperature back on whenever you like. <strong>The colours
-        stay</strong> — they live in the controller, not in software.</li>
-  </ol>
-  </details>
-`;
 
 /**
  * The help, built around what is actually running on this machine.
@@ -1301,11 +1266,10 @@ const RGB_BLOCKED_HELP_TAIL = `
         the MSI Center app&rsquo;s, a known cause of "the UI works but nothing
         changes".</li>
   </ol>
-  <p><em>Already ruled out on this machine:</em> stopping
-  Mystic&#95;Light&#95;Service, LightKeeperService, MSI&#95;Case&#95;Service and
-  CorsairService one at a time (see <code>scripts/rgb-bisect.js</code>);
-  uninstalling PawnIO; and a full power cycle. None of them changed anything,
-  and the controller has held the same bytes throughout.</p>
+  <p><em>Note:</em> writes to this controller were broken for weeks because
+  this app wrote to feature report 0x90, which the hardware reports but does
+  not act on. The live state is 0x50. If Apply is failing now it is something
+  new, not that.</p>
   </details>
 `;
 
@@ -1332,18 +1296,10 @@ async function refreshRgb() {
   state.className = 'state ok';
   controls.hidden = false;
 
-  /*
-   * Say up front when writes cannot land, rather than after a failed Apply.
-   * PawnIO being resident is the known cause on this machine, and it is
-   * checkable without elevation - so there is no reason to make the user
-   * discover it by pressing a button that will not work.
-   */
-  if (info.pawnIo === true) {
-    blocked.innerHTML = RGB_PAWNIO_WARNING;
-    blocked.hidden = false;
-  } else {
-    blocked.hidden = true;
-  }
+  // Nothing to warn about up front any more: writes land. A failed Apply
+  // still explains itself, but pre-emptively blaming a driver was exactly the
+  // wrong-headedness that sent this project chasing PawnIO for days.
+  blocked.hidden = true;
 
   // Zone picker, plus swatches showing what each zone currently holds.
   const select = el('rgb-zone');

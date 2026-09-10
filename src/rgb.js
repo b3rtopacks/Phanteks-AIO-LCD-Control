@@ -7,36 +7,40 @@
  * matters: it means this needs no kernel driver, no elevation and no ring-0
  * access of any kind - the same access class as the LCD panel itself.
  *
- * What was established by probing the hardware (see scripts/scan-mysticlight.js):
+ * What was established by probing the hardware (see scripts/rgb-diff.js):
  *
  *   - Windows reports input 64 / output 64 / feature 761 bytes.
- *   - Feature reports 0x90-0x93 return 302 bytes of live per-zone config.
- *     0xb0-0xb3 mirror 0x93 rather than holding state of their own.
- *   - Feature reports 0x50/0x51 return a shorter 290-byte view.
- *   - The 302-byte report is a header byte then 20-byte zone blocks:
+ *   - Feature reports 0x50/0x51 are the LIVE state, 290 bytes. 0x51 mirrors
+ *     0x50 and both update together.
+ *   - The live block sits at offset 273 and is 16 bytes:
  *
- *       ff ff ff ff | 01 | rr gg bb 00 | rr gg bb 00 | ff ff ff ff | 03 | 14 | 1e
- *        (unknown)  |mode|  colour 1   |  colour 2   |  (unknown)  | ?  |speed| ?
+ *       05 | rr gg bb | rr gg bb | rr gg bb | ff ff ff | 03 | b5 | 00
+ *      mode|  zone 0  |  zone 1  |  zone 2  |    ?     |    |speed|
  *
- * WRITES ARE REFUSED WHILE PawnIO IS LOADED. Writing the same report id back
- * with only colour bytes changed is accepted by the driver and silently
- * discarded - the read-back is unchanged. Tried at both the returned length
- * (302) and the declared length (761).
+ *     Three zones, confirmed independent by setting each to a different
+ *     colour and reading them back separately.
+ *   - Reports 0x90-0x93 and 0xb0-0xb3 return 302 bytes describing fifteen
+ *     zones. THEY ARE STALE. MSI Center was made to set the LEDs green while
+ *     0x90 was watched, and it went on reading ff 00 00 - red - which it had
+ *     held unchanged for six days.
  *
- * The cause was confirmed by the user's own timeline: MSI Center controlled
- * this lighting fine until PawnIO - the ring-0 driver LibreHardwareMonitor
- * installs for CPU temperature - was installed during this project. Two kernel
- * drivers arbitrating the same hardware (PawnIO and MSI's own MsIo) is what
- * makes the writes vanish, and it hits MSI Center and this app equally.
+ * A caution for whoever reads this next, because it cost days:
  *
- * A caution for whoever reads this next: "our independent write failed too"
- * looked like evidence the app was not responsible. It is not. A shared cause
- * breaks both paths identically, which is exactly what was happening.
+ * This file used to state that writes were refused while PawnIO - the ring-0
+ * driver LibreHardwareMonitor installs - was loaded, and that MSI Center could
+ * not change the lighting either. Neither was true. Every write went to 0x90,
+ * a report the controller does not act on, so every write was silently
+ * dropped no matter what else was running. The driver was uninstalled and the
+ * machine cold power-cycled chasing that theory before anyone checked the
+ * simplest thing: whether MSI Center could still set the colour. It could,
+ * which meant the hardware was fine and the fault was here all along.
  *
- * So: reads are real, writes are attempted honestly and their failure is
- * reported rather than hidden. apply() tells the caller whether the controller
- * actually took the change, verified by reading back - never by whether the
- * write call returned without throwing, which it always does.
+ * "Our independent write failed too" is not evidence that the app is innocent.
+ * A shared cause breaks both paths identically - and in this case the shared
+ * cause was our own choice of report.
+ *
+ * apply() still judges success by READING BACK rather than by the write
+ * returning, which it always does regardless.
  */
 
 const HID = require('node-hid');
@@ -45,16 +49,40 @@ const { execFileSync } = require('child_process');
 const VENDOR_ID = 0x0db0;
 const PRODUCT_ID = 0x0076;
 
-/** The config report we read and write back. */
-const CONFIG_REPORT = 0x90;
+/**
+ * The report that actually drives the LEDs.
+ *
+ * NOT 0x90, which this project used for weeks. MSI Center was made to set the
+ * lighting green while 0x90 was watched: it went on reading ff 00 00, red, and
+ * had held the same bytes for six days. 0x90 is a stale view. Every write to
+ * it was accepted by the driver and dropped, which is exactly what "the
+ * controller is refusing software control" looked like - and it cost a driver
+ * uninstall and a power cycle chasing causes that were never there.
+ *
+ * 0x51 mirrors 0x50; writing either works, and both update together.
+ */
+const CONFIG_REPORT = 0x50;
+/** Kept only so the stale view can still be dumped for comparison. */
+const LEGACY_REPORT = 0x90;
 /** What Windows says a feature report is; writes are padded to it. */
 const DECLARED_FEATURE_LEN = 761;
 
-const ZONE_SIZE = 20;
-const OFF_MODE = 4;
-const OFF_COLOUR1 = 5;
-const OFF_COLOUR2 = 9;
-const OFF_SPEED = 18;
+/*
+ * Layout of the live block, found by diffing the report before and after MSI
+ * Center changed the colour:
+ *
+ *   offset 273  05 | rr gg bb | rr gg bb | rr gg bb | ff ff ff | 03 | b5 | 00
+ *               mode|  zone 0  |  zone 1  |  zone 2  |     ?    |    |speed|
+ *
+ * Three zones, not the fifteen 0x90 reports. Each was set to a different
+ * colour and read back independently to confirm they are separate.
+ */
+const BLOCK_AT = 273;
+const OFF_MODE = 0;
+const OFF_COLOURS = 1;
+const OFF_SPEED = 14;
+const ZONE_COUNT = 3;
+const ZONE_BYTES = 3;
 
 function findDevice() {
   return HID.devices().find(
@@ -139,8 +167,27 @@ function competingLightingApps() {
   }
 }
 
-/** Split a config report into per-zone views. */
+/** The three live zones, read out of the block at BLOCK_AT. */
 function parseZones(buf) {
+  const zones = [];
+  const mode = buf[BLOCK_AT + OFF_MODE];
+  const speed = buf[BLOCK_AT + OFF_SPEED];
+  for (let i = 0; i < ZONE_COUNT; i++) {
+    const at = BLOCK_AT + OFF_COLOURS + i * ZONE_BYTES;
+    if (at + ZONE_BYTES > buf.length) break;
+    zones.push({
+      index: i,
+      offset: at,
+      mode,
+      speed,
+      colour1: [buf[at], buf[at + 1], buf[at + 2]],
+    });
+  }
+  return zones;
+}
+
+function parseZonesLegacy(buf) {
+  const ZONE_SIZE = 20;
   const zones = [];
   for (let off = 1; off + ZONE_SIZE <= buf.length; off += ZONE_SIZE) {
     zones.push({
@@ -230,50 +277,50 @@ class MysticLight {
       handle = new HID.HID(this.info.path);
       const before = Buffer.from(handle.getFeatureReport(CONFIG_REPORT, DECLARED_FEATURE_LEN));
 
-      // Pad to the declared length: HidD_SetFeature generally wants exactly
-      // that, and the device returns fewer bytes than it declares.
-      const out = Buffer.alloc(Math.max(DECLARED_FEATURE_LEN, before.length), 0);
-      before.copy(out, 0);
+      /*
+       * Copy the report and change nothing but the colour bytes.
+       *
+       * The old code rebuilt a padded 761-byte buffer and rewrote whole 20-byte
+       * zone blocks. Sending back exactly what was read, with three bytes per
+       * zone altered, is both smaller and safer: no field whose meaning is
+       * still unknown gets disturbed.
+       */
+      const out = Buffer.from(before);
 
       let touched = 0;
-      let zone = 0;
-      for (let off = 1; off + ZONE_SIZE <= before.length; off += ZONE_SIZE, zone++) {
-        if (only !== null && zone !== only) continue;
-        for (const base of [OFF_COLOUR1, OFF_COLOUR2]) {
-          out[off + base] = rgb[0];
-          out[off + base + 1] = rgb[1];
-          out[off + base + 2] = rgb[2];
-        }
+      for (let i = 0; i < ZONE_COUNT; i++) {
+        if (only !== null && i !== only) continue;
+        const at = BLOCK_AT + OFF_COLOURS + i * ZONE_BYTES;
+        if (at + ZONE_BYTES > out.length) break;
+        out[at] = rgb[0];
+        out[at + 1] = rgb[1];
+        out[at + 2] = rgb[2];
         touched++;
       }
+      if (!touched) return { ok: false, error: 'No such zone.' };
 
       handle.sendFeatureReport(out);
 
+      // Judged by reading back, never by the write returning - it always does.
       const after = Buffer.from(handle.getFeatureReport(CONFIG_REPORT, DECLARED_FEATURE_LEN));
       const applied = parseZones(after).some(
-        (z) => z.colour1[0] === rgb[0] && z.colour1[1] === rgb[1] && z.colour1[2] === rgb[2]
+        (z) =>
+          (only === null || z.index === only) &&
+          z.colour1[0] === rgb[0] &&
+          z.colour1[1] === rgb[1] &&
+          z.colour1[2] === rgb[2]
       );
 
-      /*
-       * A failed read-back says the colour did not stick. It does NOT say why,
-       * and this used to report "the controller is refusing software control"
-       * as though it did. A second program re-asserting its own lighting
-       * produces identical evidence, so hand back what is running and let the
-       * UI lay out the candidates instead of picking one.
-       */
       return applied
         ? { ok: true, zones: touched }
         : {
             ok: false,
             rejected: true,
-            pawnIo: pawnIoLoaded(),
             competing: competingLightingApps(),
             error: 'The colour did not stick: reading the controller back gave the old value.',
           };
     } catch (err) {
       return { ok: false, error: err.message.split('\n')[0] };
-    } finally {
-      if (handle) try { handle.close(); } catch { /* already gone */ }
     }
   }
 }
