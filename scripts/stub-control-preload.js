@@ -3,8 +3,17 @@
 
 const { contextBridge } = require('electron');
 
-contextBridge.exposeInMainWorld('control', {
-  getSettings: async () => ({
+/*
+ * Held, not rebuilt per call.
+ *
+ * updateSettings used to return the patch alone, so the renderer's
+ * `settings = await updateSettings(...)` threw away everything the patch did
+ * not mention. Screenshots were fine - nothing had interacted yet - but any
+ * test that ticked a box or dragged a chip was operating on a settings object
+ * with one key in it. The real IPC returns the whole merged object; so does
+ * this now.
+ */
+const state = {
     // Overridable so screenshots can cover both: the Content tab looks very
     // different in media mode, where the widget picker appears.
     mode: process.env.AIO_MODE || 'theme',
@@ -25,9 +34,24 @@ contextBridge.exposeInMainWorld('control', {
     quality: 80,
     startMinimised: false,
     autoStart: false,
-    lhm: { autoStart: true, path: '' },
-  }),
-  updateSettings: async (patch) => patch,
+  lhm: { autoStart: true, path: '' },
+};
+
+/** Shallow per-section merge, which is as deep as the real settings go. */
+function mergePatch(patch) {
+  for (const [key, value] of Object.entries(patch || {})) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      state[key] = { ...state[key], ...value };
+    } else {
+      state[key] = value;
+    }
+  }
+  return JSON.parse(JSON.stringify(state));
+}
+
+contextBridge.exposeInMainWorld('control', {
+  getSettings: async () => JSON.parse(JSON.stringify(state)),
+  updateSettings: async (patch) => mergePatch(patch),
   savePreset: async () => ({}),
   applyPreset: async () => ({}),
   deletePreset: async () => ({}),

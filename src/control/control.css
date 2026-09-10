@@ -509,3 +509,65 @@ input[type="color"] {
 .stack[hidden],
 .group[hidden],
 .file-row[hidden] { display: none !important; }
+/* ---------- chosen widgets, in panel order ---------- */
+
+/*
+ * The picker says which widgets are on. This says what order they appear in,
+ * which nothing showed before and nothing could change - ticking a box used
+ * to re-sort the whole list back into catalogue order.
+ */
+.worder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 30px;
+}
+
+.wchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 7px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--panel-2, rgba(255, 255, 255, 0.04));
+  font-size: 12.5px;
+  cursor: grab;
+  user-select: none;
+}
+.wchip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.wchip.dragging {
+  opacity: 0.4;
+  cursor: grabbing;
+}
+/* The insertion point, drawn on the chip the drop would land on. */
+.wchip.over {
+  border-color: var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.wchip-grip {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: -1px;
+}
+.wchip-name { white-space: nowrap; }
+
+.wchip-x {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.wchip-x:hover { color: var(--danger, #ff6b6b); }
+.wchip-x:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

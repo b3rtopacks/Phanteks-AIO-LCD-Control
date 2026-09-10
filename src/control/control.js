@@ -154,11 +154,19 @@ function renderWidgetPicker() {
     box.type = 'checkbox';
     box.checked = chosen.has(w.id);
     box.addEventListener('change', () => {
-      // Rebuild from the catalogue so on-screen order stays stable no matter
-      // which order the boxes were ticked in.
-      const next = catalogue
-        .map((c) => c.id)
-        .filter((id) => (id === w.id ? box.checked : chosen.has(id)));
+      /*
+       * Add to the end, remove in place - never re-sort.
+       *
+       * This used to rebuild the list in catalogue order on every tick, which
+       * kept things tidy but meant the order was not yours to choose: whatever
+       * you dragged into place was undone by the next box you touched. New
+       * widgets land at the end, where you can see them, and the order list
+       * above is the thing that decides position.
+       */
+      const current = settings.overlay.widgets || [];
+      const next = box.checked
+        ? [...current.filter((id) => id !== w.id), w.id]
+        : current.filter((id) => id !== w.id);
       patch({ overlay: { ...settings.overlay, widgets: next } });
     });
 
@@ -219,6 +227,121 @@ function renderWidgetPicker() {
     sections.push(section);
   }
   list.replaceChildren(...sections);
+  renderWidgetOrder();
+}
+
+/**
+ * The chosen widgets, in the order they appear on the panel, draggable.
+ *
+ * The picker says WHICH widgets are on; nothing said what order they were in,
+ * and nothing could change it. This is both.
+ *
+ * Drag is the obvious gesture but a bad only-option - it needs a mouse and
+ * fine motor control - so each chip is focusable and moves with the arrow
+ * keys too.
+ */
+function renderWidgetOrder() {
+  const ids = (settings.overlay && settings.overlay.widgets) || [];
+  const host = el('widget-order');
+  const defs = window.WidgetDefs;
+  const byId = new Map(((defs && defs.list()) || []).map((w) => [w.id, w]));
+
+  const save = (next) => patch({ overlay: { ...settings.overlay, widgets: next } });
+
+  /** Move one widget from index `from` to index `to`, and persist. */
+  const move = (from, to) => {
+    if (to < 0 || to >= ids.length || from === to) return;
+    const next = [...ids];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    save(next);
+  };
+
+  if (!ids.length) {
+    const empty = document.createElement('p');
+    empty.className = 'hint';
+    empty.textContent = 'Nothing chosen yet — tick a widget below.';
+    host.replaceChildren(empty);
+    return;
+  }
+
+  // Which chip is being dragged. Held here rather than in dataTransfer
+  // because dataTransfer.getData is unreadable during dragover, which is
+  // where the drop target has to decide whether to highlight itself.
+  let dragFrom = null;
+
+  const chips = ids.map((id, index) => {
+    const def = byId.get(id);
+    const name = def ? def.label : id;
+
+    const chip = document.createElement('div');
+    chip.className = 'wchip';
+    chip.draggable = true;
+    chip.tabIndex = 0;
+    chip.setAttribute('role', 'listitem');
+    chip.setAttribute('aria-label', `${name}, position ${index + 1} of ${ids.length}`);
+
+    const grip = document.createElement('span');
+    grip.className = 'wchip-grip';
+    grip.textContent = '⠿';
+    grip.setAttribute('aria-hidden', 'true');
+
+    const text = document.createElement('span');
+    text.className = 'wchip-name';
+    text.textContent = name;
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'wchip-x';
+    remove.textContent = '×';
+    remove.title = `Remove ${name}`;
+    remove.setAttribute('aria-label', `Remove ${name}`);
+    remove.addEventListener('click', () => save(ids.filter((w) => w !== id)));
+
+    chip.addEventListener('dragstart', (event) => {
+      dragFrom = index;
+      chip.classList.add('dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      // Chromium refuses to start a drag with no payload set.
+      event.dataTransfer.setData('text/plain', id);
+    });
+    chip.addEventListener('dragend', () => {
+      dragFrom = null;
+      for (const other of host.querySelectorAll('.wchip')) {
+        other.classList.remove('dragging', 'over');
+      }
+    });
+    chip.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      if (dragFrom !== null && dragFrom !== index) chip.classList.add('over');
+    });
+    chip.addEventListener('dragleave', () => chip.classList.remove('over'));
+    chip.addEventListener('drop', (event) => {
+      event.preventDefault();
+      chip.classList.remove('over');
+      if (dragFrom !== null) move(dragFrom, index);
+    });
+
+    chip.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        move(index, index - 1);
+      } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        move(index, index + 1);
+      } else if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault();
+        save(ids.filter((w) => w !== id));
+      }
+    });
+
+    chip.append(grip, text, remove);
+    return chip;
+  });
+
+  host.setAttribute('role', 'list');
+  host.replaceChildren(...chips);
 }
 
 /** Fill the preset list, keeping the current selection where possible. */

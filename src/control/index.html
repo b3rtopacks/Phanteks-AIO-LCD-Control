@@ -134,6 +134,16 @@
             </label>
 
             <div id="overlay-options" hidden>
+              <!--
+                Order first, picker second: this is both the answer to "what is
+                on the panel right now" and the only place the left-to-right
+                order is visible, so it should not be below two dozen checkboxes.
+              -->
+              <div class="stack">
+                <div class="stack-label">Order on screen</div>
+                <div id="widget-order" class="worder"></div>
+              </div>
+
               <!-- Full width: two dozen widgets in six groups need the room. -->
               <div class="stack">
                 <div class="stack-label">Show</div>
