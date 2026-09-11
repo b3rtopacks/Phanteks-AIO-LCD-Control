@@ -8,7 +8,9 @@ const SETTINGS = {
   theme: 'default',
   // Forward slashes: single backslashes here would be read as JS escapes.
   media: {
-    path: 'C:/Users/Daryl/Downloads/images.jpg',
+    // Overridable, and empty by default: a path from one developer's machine
+    // is nothing but a broken reference on anyone else's.
+    path: process.env.AIO_STUB_MEDIA || '',
     kind: '',
     fit: 'cover',
     loop: true,

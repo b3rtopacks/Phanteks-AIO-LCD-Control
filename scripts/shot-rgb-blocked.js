@@ -2,7 +2,8 @@
 const path = require('path');
 const fs = require('fs');
 const { app, BrowserWindow } = require('electron');
-const ROOT = 'C:/Users/Daryl/dev/aio-lcd';
+// Relative to this file, so the repo works wherever it is cloned.
+const ROOT = require('path').join(__dirname, '..');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
