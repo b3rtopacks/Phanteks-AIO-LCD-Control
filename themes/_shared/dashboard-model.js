@@ -22,10 +22,81 @@
 
   const FONTS = ['Segoe UI', 'Bahnschrift', 'Arial', 'Georgia', 'Consolas', 'Impact'];
 
-  const color = (label, value) => ({ label, kind: 'color', value });
-  const number = (label, value, min, max, step = 1) =>
-    ({ label, kind: 'number', value, min, max, step });
-  const choice = (label, value, options) => ({ label, kind: 'choice', value, options });
+  const MAX_ASSETS = 40;
+  const MAX_ASSET_CHARS = 40 * 1024 * 1024; // about 30 MB of image
+  const WEIGHTS = ['100', '200', '300', '400', '500', '600', '700', '800', '900'];
+
+  const color = (label, value, extra) => ({ label, kind: 'color', value, ...extra });
+  const number = (label, value, min, max, step = 1, extra) =>
+    ({ label, kind: 'number', value, min, max, step, ...extra });
+  const slider = (label, value, min, max, step = 1, extra) =>
+    number(label, value, min, max, step, { slider: true, ...extra });
+  const choice = (label, value, options, extra) =>
+    ({ label, kind: 'choice', value, options, ...extra });
+  const bool = (label, value, extra) => ({ label, kind: 'boolean', value, ...extra });
+  const text = (label, value, extra) => ({ label, kind: 'text', value, ...extra });
+
+  /** File every property of a set under one collapsible section. */
+  const section = (group, props) => {
+    for (const spec of Object.values(props)) spec.group = group;
+    return props;
+  };
+
+  /* ---------- property sets shared by the data widgets ---------- */
+
+  const dataProps = (min, max) => section('Data', {
+    sensor: { label: 'Sensor', kind: 'binding', value: 'slot:cpuTemp' },
+    min: number('Minimum', min, -1000000, 1000000),
+    max: number('Maximum', max, -1000000, 1000000),
+  });
+
+  const colourProps = (track) => section('Colour', {
+    colorMode: choice('Colouring', 'solid', ['solid', 'gradient', 'temperature']),
+    color: color('Colour', '#00b5b8'),
+    color2: color('Gradient end', '#a5acaf', { showIf: ['colorMode', 'gradient'] }),
+    warnAt: number('Warn at', 75, -1000000, 1000000, 1, { showIf: ['colorMode', 'temperature'] }),
+    warnColor: color('Warn colour', '#ffb340', { showIf: ['colorMode', 'temperature'] }),
+    hotAt: number('Hot at', 90, -1000000, 1000000, 1, { showIf: ['colorMode', 'temperature'] }),
+    hotColor: color('Hot colour', '#ff5470', { showIf: ['colorMode', 'temperature'] }),
+    trackColor: color('Track', track),
+    trackOpacity: slider('Track opacity', 0.25, 0, 1, 0.05),
+  });
+
+  /** Value, unit and label: each placed and styled on its own. */
+  function textParts(d) {
+    const place = (prefix, group, p) => section(group, {
+      [`${prefix}X`]: number('Offset X', p.x, -LIMIT, LIMIT),
+      [`${prefix}Y`]: number('Offset Y', p.y, -LIMIT, LIMIT),
+      [`${prefix}Size`]: slider('Size', p.size, 6, 400),
+      [`${prefix}Weight`]: choice('Weight', p.weight, WEIGHTS),
+      [`${prefix}Color`]: color('Colour', p.color),
+    });
+    return {
+      ...section('Value', {
+        showValue: bool('Show value', true),
+        decimals: number('Decimals', 0, 0, 3),
+        fontFamily: choice('Font', 'Segoe UI', FONTS),
+      }),
+      ...place('value', 'Value', d.value),
+      ...section('Unit', {
+        showUnit: bool('Show unit', true),
+        unitAttached: bool('Follow the value', d.attached),
+      }),
+      ...place('unit', 'Unit', d.unit),
+      ...section('Label', {
+        showLabel: bool('Show label', true),
+        labelText: text('Text (blank = sensor)', ''),
+        labelSpacing: number('Letter spacing', 3, -20, 100, 0.5),
+      }),
+      ...place('label', 'Label', d.label),
+    };
+  }
+
+  const effects = () => section('Effects', {
+    shadow: bool('Drop shadow', false),
+    glow: slider('Glow', 0, 0, 60),
+    glowColor: color('Glow colour', '#00b5b8'),
+  });
 
   /**
    * One entry per element type. The property list is the single source for
@@ -59,16 +130,174 @@
       width: 420,
       height: 110,
       props: {
-        text: { label: 'Text', kind: 'text', value: 'Text' },
+        text: text('Text', 'Text'),
         fontFamily: choice('Font', 'Segoe UI', FONTS),
         fontSize: number('Size', 72, 6, 720),
-        fontWeight: choice('Weight', '600', ['300', '400', '600', '700', '900']),
+        fontWeight: choice('Weight', '600', WEIGHTS),
         align: choice('Align', 'center', ['left', 'center', 'right']),
         color: color('Colour', '#ffffff'),
         letterSpacing: number('Letter spacing', 0, -20, 100, 0.5),
+        outline: number('Outline width', 0, 0, 40, 0.5),
+        outlineColor: color('Outline colour', '#000000'),
+        shadow: bool('Drop shadow', false),
+      },
+    },
+    gauge: {
+      label: 'Gauge',
+      width: 480,
+      height: 480,
+      props: {
+        ...dataProps(0, 100),
+        ...section('Arc', {
+          startAngle: slider('Start angle', -135, -360, 360),
+          endAngle: slider('End angle', 135, -360, 360),
+          thickness: slider('Thickness', 36, 1, 400),
+          radius: number('Radius (0 = fit)', 0, 0, LIMIT),
+          cap: choice('Ends', 'round', ['round', 'flat']),
+        }),
+        ...colourProps('#a5acaf'),
+        ...textParts({
+          attached: false,
+          value: { x: 0, y: -6, size: 140, weight: '300', color: '#ffffff' },
+          unit: { x: 0, y: 88, size: 40, weight: '400', color: '#a5acaf' },
+          label: { x: 0, y: 160, size: 30, weight: '600', color: '#a5acaf' },
+        }),
+        ...effects(),
+      },
+    },
+    readout: {
+      label: 'Readout',
+      width: 360,
+      height: 200,
+      props: {
+        ...section('Data', { sensor: { label: 'Sensor', kind: 'binding', value: 'slot:cpuTemp' } }),
+        ...textParts({
+          attached: true,
+          value: { x: 0, y: 16, size: 112, weight: '300', color: '#ffffff' },
+          unit: { x: 6, y: 0, size: 40, weight: '400', color: '#a5acaf' },
+          label: { x: 0, y: -68, size: 26, weight: '600', color: '#a5acaf' },
+        }),
+        ...effects(),
+      },
+    },
+    bar: {
+      label: 'Progress bar',
+      width: 600,
+      height: 44,
+      props: {
+        ...dataProps(0, 100),
+        ...section('Bar', {
+          direction: choice('Direction', 'horizontal', ['horizontal', 'vertical']),
+          cap: choice('Ends', 'round', ['round', 'flat']),
+        }),
+        ...colourProps('#a5acaf'),
+        ...textParts({
+          attached: true,
+          value: { x: 0, y: 62, size: 44, weight: '400', color: '#ffffff' },
+          unit: { x: 4, y: 0, size: 24, weight: '400', color: '#a5acaf' },
+          label: { x: 0, y: -48, size: 24, weight: '600', color: '#a5acaf' },
+        }),
+        ...effects(),
+      },
+    },
+    graph: {
+      label: 'Line graph',
+      width: 600,
+      height: 240,
+      props: {
+        ...dataProps(0, 100),
+        ...section('Graph', {
+          seconds: slider('History (s)', 60, 10, 600, 5),
+          lineWidth: slider('Line width', 4, 1, 40),
+          fillOpacity: slider('Fill opacity', 0.2, 0, 1, 0.05),
+        }),
+        ...colourProps('#004c54'),
+        ...textParts({
+          attached: true,
+          value: { x: 0, y: 0, size: 48, weight: '400', color: '#ffffff' },
+          unit: { x: 4, y: 0, size: 24, weight: '400', color: '#a5acaf' },
+          label: { x: 0, y: -146, size: 22, weight: '600', color: '#a5acaf' },
+        }),
+        ...effects(),
+      },
+    },
+    clock: {
+      label: 'Clock',
+      width: 420,
+      height: 120,
+      props: {
+        format: choice('Shows', 'time', ['time', 'time-seconds', 'date', 'weekday', 'date-long']),
+        hours: choice('Hours', 'app', ['app', '12', '24']),
+        fontFamily: choice('Font', 'Segoe UI', FONTS),
+        fontSize: slider('Size', 88, 6, 720),
+        fontWeight: choice('Weight', '300', WEIGHTS),
+        align: choice('Align', 'center', ['left', 'center', 'right']),
+        color: color('Colour', '#ffffff'),
+        letterSpacing: number('Letter spacing', 0, -20, 100, 0.5),
+        shadow: bool('Drop shadow', false),
+      },
+    },
+    image: {
+      label: 'Image',
+      width: 480,
+      height: 320,
+      props: {
+        asset: { label: 'Image', kind: 'asset', value: '' },
+        fit: choice('Sizing', 'contain', ['contain', 'cover', 'stretch', 'fit']),
+        brightness: slider('Brightness %', 100, 0, 200),
+        contrast: slider('Contrast %', 100, 0, 200),
+        radius: slider('Corner radius', 0, 0, 720),
       },
     },
   };
+
+  /** The Studio's "add" buttons: a type plus a starting design. */
+  const PRESETS = [
+    { id: 'rect', label: 'Rectangle', type: 'rect' },
+    { id: 'ellipse', label: 'Ellipse', type: 'ellipse' },
+    { id: 'text', label: 'Text', type: 'text' },
+    { id: 'circle', label: 'Circular gauge', type: 'gauge', name: 'Circular gauge' },
+    {
+      id: 'semi', label: 'Semicircle gauge', type: 'gauge', name: 'Semicircle gauge',
+      width: 560, height: 320,
+      props: { startAngle: -90, endAngle: 90, valueY: -80, unitY: -10, labelY: 34 },
+    },
+    { id: 'readout', label: 'Digital readout', type: 'readout' },
+    { id: 'hbar', label: 'Horizontal bar', type: 'bar', name: 'Horizontal bar' },
+    {
+      id: 'vbar', label: 'Vertical bar', type: 'bar', name: 'Vertical bar',
+      width: 56, height: 420,
+      props: { direction: 'vertical', valueY: 248, labelY: -240 },
+    },
+    { id: 'graph', label: 'Line graph', type: 'graph' },
+    { id: 'clock', label: 'Clock', type: 'clock' },
+    {
+      id: 'date', label: 'Date', type: 'clock', name: 'Date', height: 70,
+      props: { format: 'date-long', fontSize: 36, color: '#a5acaf' },
+    },
+  ];
+
+  const MIME_MAGIC = {
+    'image/png': 'iVBORw0KGgo',
+    'image/jpeg': '/9j/',
+    'image/webp': 'UklGR',
+  };
+
+  /** A stored image, or null. The bytes must be what the type claims. */
+  function checkAsset(asset) {
+    if (!asset || typeof asset !== 'object' || typeof asset.data !== 'string') return null;
+    if (asset.data.length > MAX_ASSET_CHARS) return null;
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(asset.data);
+    if (!m || !m[2].startsWith(MIME_MAGIC[m[1]])) return null;
+    const side = (n) => (Number.isInteger(n) && n > 0 && n <= 20000 ? n : null);
+    if (!side(asset.width) || !side(asset.height)) return null;
+    return {
+      name: String(asset.name || 'image').slice(0, 120),
+      width: asset.width,
+      height: asset.height,
+      data: asset.data,
+    };
+  }
 
   const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -76,6 +305,12 @@
 
   /** A value fit for the property, or the fallback. */
   function coerce(spec, value, fallback = spec.value) {
+    if (spec.kind === 'boolean') return typeof value === 'boolean' ? value : fallback;
+    if (spec.kind === 'binding') {
+      return typeof value === 'string' && /^(slot:[a-z0-9]+|sensor:.{1,300})?$/i.test(value)
+        ? value
+        : fallback;
+    }
     if (spec.kind === 'number') {
       const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
       return Number.isFinite(n) ? clamp(n, spec.min, spec.max) : fallback;
@@ -109,6 +344,7 @@
       id: newId('dash'),
       name: cleanName(name, 'Untitled dashboard'),
       canvas: { ...CANVAS, background: '#07090d' },
+      assets: {},
       layers: [],
     };
   }
@@ -175,6 +411,7 @@
       dashboard: {
         ...base,
         id: typeof data.id === 'string' && data.id ? data.id : base.id,
+        assets: keptAssets(data),
         canvas: {
           ...CANVAS,
           background: isColor(canvas.background) ? canvas.background : base.canvas.background,
@@ -182,6 +419,65 @@
         layers: data.layers.map(normaliseLayer),
       },
     };
+  }
+
+  /** Valid assets that some layer still uses. */
+  function keptAssets(data) {
+    const source = isObject(data.assets) ? data.assets : {};
+    const out = {};
+    for (const layer of data.layers) {
+      const id = layer.props && layer.props.asset;
+      if (typeof id !== 'string' || !Object.hasOwn(source, id)) continue;
+      const asset = checkAsset(source[id]);
+      if (asset) out[id] = asset;
+    }
+    return out;
+  }
+
+  /** Store an image's original bytes. Returns id null if it is not acceptable. */
+  function addAsset(dashboard, asset) {
+    const checked = checkAsset(asset);
+    if (!checked || Object.keys(dashboard.assets).length >= MAX_ASSETS) {
+      return { dashboard, id: null };
+    }
+    const id = newId('asset');
+    return { dashboard: { ...dashboard, assets: { ...dashboard.assets, [id]: checked } }, id };
+  }
+
+  /** A new element from one of the PRESETS. */
+  function addPreset(dashboard, presetId) {
+    const preset = PRESETS.find((p) => p.id === presetId);
+    if (!preset) return { dashboard, id: null };
+    const { id, label, type, name, ...overrides } = preset;
+    if (name) {
+      const same = dashboard.layers.filter((l) => l.name.startsWith(name)).length;
+      overrides.name = same ? `${name} ${same + 1}` : name;
+    }
+    return addLayer(dashboard, type, overrides);
+  }
+
+  /** An image element sized to the picture, shrunk to fit the canvas. */
+  function addImage(dashboard, asset) {
+    const stored = addAsset(dashboard, asset);
+    if (!stored.id) return { dashboard, id: null };
+    const { width, height, name } = stored.dashboard.assets[stored.id];
+    const scale = Math.min(1, CANVAS.width / width, CANVAS.height / height);
+    return addLayer(stored.dashboard, 'image', {
+      name: name.replace(/\.[a-z]+$/i, ''),
+      width: Math.max(MIN_SIZE, Math.round(width * scale)),
+      height: Math.max(MIN_SIZE, Math.round(height * scale)),
+      props: { asset: stored.id },
+    });
+  }
+
+  /** Full canvas, behind everything, locked so it cannot be dragged by mistake. */
+  function setAsBackground(dashboard, id) {
+    if (!find(dashboard, id)) return dashboard;
+    const placed = updateLayer(dashboard, id, {
+      x: 0, y: 0, width: CANVAS.width, height: CANVAS.height, rotation: 0,
+      locked: true, props: { fit: 'cover' },
+    });
+    return moveLayer(placed, id, 0);
   }
 
   const find = (dashboard, id) => dashboard.layers.find((l) => l.id === id) || null;
@@ -285,7 +581,8 @@
   }
 
   const api = {
-    SCHEMA_VERSION, CANVAS, MIN_SIZE, MAX_LAYERS, TYPES, FRAME,
+    SCHEMA_VERSION, CANVAS, MIN_SIZE, MAX_LAYERS, TYPES, FRAME, PRESETS,
+    checkAsset, addAsset, addPreset, addImage, setAsBackground,
     createDashboard, validate, find, addLayer, updateLayer, removeLayer,
     duplicateLayer, moveLayer, resizeFrame,
   };

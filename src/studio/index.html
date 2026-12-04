@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'"
+      content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src data:"
     />
     <title>Dashboard Studio</title>
     <link rel="stylesheet" href="studio.css" />
@@ -15,6 +15,7 @@
         <span class="brand">Dashboard Studio</span>
         <input id="dash-name" class="name" maxlength="60" aria-label="Dashboard name" />
         <button id="btn-new" title="Start an empty dashboard">New</button>
+        <button id="btn-example" title="Pick a background picture and build a gauge dashboard on it">Example…</button>
       </div>
       <div class="group">
         <button disabled title="Arrives with milestone 2D">Undo</button>
@@ -39,6 +40,7 @@
         <div class="add" id="add-buttons"></div>
         <h2>Layers <small>top first</small></h2>
         <ul id="layers"></ul>
+        <input id="image-file" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden />
         <p class="empty" id="layers-empty">No layers yet. Add an element above.</p>
       </aside>
 
@@ -57,11 +59,14 @@
 
     <footer class="statusbar">
       <span id="status">1480 × 720</span>
+      <span id="notice" role="status"></span>
       <span>Drafts are not saved yet — closing the app discards this design.</span>
     </footer>
 
     <script src="../../themes/_shared/dashboard-model.js"></script>
+    <script src="../../themes/_shared/dashboard-data.js"></script>
     <script src="../../themes/_shared/dashboard-render.js"></script>
+    <script src="../../themes/_shared/dashboard-examples.js"></script>
     <script src="studio.js"></script>
   </body>
 </html>

@@ -985,9 +985,20 @@ function createControlWindow() {
   });
 }
 
+/** What the Studio is shown: this tick's reading, reused rather than re-read. */
+function studioFeed() {
+  if (!lastReading) return null;
+  return {
+    reading: lastReading,
+    sensors: sensors ? sensors.catalogue : [],
+    units: settings.values.units,
+    clock24: settings.values.appearance.clock24 === true,
+  };
+}
+
 /**
- * Dashboard Studio, the design window. It needs no preload yet: it only edits
- * its own page and cannot reach the panel.
+ * Dashboard Studio, the design window. Its preload only receives sensor
+ * readings: it edits its own page and cannot reach the panel.
  */
 function showStudio() {
   if (studio && !studio.isDestroyed()) {
@@ -1003,7 +1014,12 @@ function showStudio() {
     backgroundColor: '#0a0c10',
     autoHideMenuBar: true,
     icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: {
+      preload: path.join(__dirname, 'studio', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
   });
   studio.loadFile(path.join(__dirname, 'studio', 'index.html'));
   // Hidden rather than destroyed, so an unsaved design outlives the window.
@@ -1355,6 +1371,9 @@ async function startSensorLoop() {
       raw.weather = current;
       const reading = JSON.parse(JSON.stringify(raw));
       lastReading = reading;
+      if (studio && !studio.isDestroyed() && studio.isVisible()) {
+        studio.webContents.send('studio:feed', studioFeed());
+      }
 
       if (reading.lhmAvailable) lhmLauncher.noteAvailable();
       else maybeAutoStartLhm(reading);
@@ -1480,6 +1499,7 @@ function registerIpc() {
 
   ipcMain.handle('themes:list', () => listThemes());
   ipcMain.handle('studio:open', () => showStudio());
+  ipcMain.handle('studio:feed', () => studioFeed());
 
   // Every sensor with its current value, plus what automatic mode would use.
   ipcMain.handle('sensors:list', () =>

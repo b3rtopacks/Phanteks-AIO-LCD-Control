@@ -8,6 +8,7 @@
 
 (function () {
   const M = window.DashboardModel;
+  const D = window.DashboardData;
   const el = (id) => document.getElementById(id);
   const ZOOMS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3];
   const HANDLES = [
@@ -23,6 +24,12 @@
   };
   /** Which element the property panel was last built for. */
   let propsFor;
+  /** Which property sections are open; remembered across selections. */
+  const openSections = new Set(['Layout', 'Data']);
+
+  /** Latest sensor reading from the app; null until one arrives. */
+  let feed = null;
+  const history = new D.History();
 
   const selectedLayer = () => M.find(state.dashboard, state.selected);
 
@@ -34,8 +41,23 @@
 
   const change = (patch) => commit(M.updateLayer(state.dashboard, state.selected, patch));
 
+  function paintStage() {
+    window.DashboardRender.render(el('stage'), state.dashboard, { feed, history });
+  }
+
+  /** One sensor reading from the app: redraw what shows live data. */
+  function setFeed(next) {
+    feed = next;
+    history.sample(
+      state.dashboard.layers.filter((l) => l.type === 'graph').map((l) => l.props.sensor),
+      feed
+    );
+    paintStage();
+    for (const select of el('props').querySelectorAll('select[data-binding]')) fillBinding(select);
+  }
+
   function paint() {
-    window.DashboardRender.render(el('stage'), state.dashboard);
+    paintStage();
     paintSelection();
     paintLayers();
     paintProps();
@@ -256,20 +278,87 @@
 
   /* ---------- properties ---------- */
 
+  const reading = (r) => {
+    const shown = D.format(r, r.unit === 'V' ? 3 : 1, feed && feed.units);
+    return shown.value === '--' ? '—' : `${shown.value} ${shown.unit}`.trim();
+  };
+
+  /** The sensor list, each with its current value. Safe to call while open. */
+  function fillBinding(select) {
+    const chosen = select.dataset.chosen;
+    const groups = [[
+      'Follows the Readouts tab',
+      Object.keys(D.SLOTS).map((id) => {
+        const value = `slot:${id}`;
+        return [value, `${reading(D.resolve(value, feed))} · ${D.SLOTS[id].label}`];
+      }),
+    ]];
+    const hardware = new Map();
+    for (const s of (feed && feed.sensors) || []) {
+      const name = s.hardwareName || 'Other';
+      if (!hardware.has(name)) hardware.set(name, []);
+      hardware.get(name).push([
+        `sensor:${s.key}`,
+        `${reading(D.resolve(`sensor:${s.key}`, feed))} · ${s.name} (${s.type})`,
+      ]);
+    }
+    groups.push(...hardware);
+    const known = groups.some(([, list]) => list.some(([value]) => value === chosen));
+    if (chosen && !known) groups.unshift(['Unavailable', [[chosen, chosen.replace(/^sensor:/, '')]]]);
+
+    const signature = groups.flatMap(([, list]) => list.map(([value]) => value)).join('|');
+    if (select.dataset.signature !== signature) {
+      select.dataset.signature = signature;
+      select.replaceChildren(...groups.map(([name, list]) => {
+        const group = document.createElement('optgroup');
+        group.label = name;
+        group.append(...list.map(([value, text]) => new Option(text, value)));
+        return group;
+      }));
+    } else {
+      const text = new Map(groups.flatMap(([, list]) => list));
+      for (const option of select.options) option.textContent = text.get(option.value);
+    }
+    select.value = chosen;
+  }
+
+  const NAMES = {
+    round: 'Rounded', flat: 'Flat', solid: 'Solid', gradient: 'Gradient',
+    temperature: 'By threshold', horizontal: 'Horizontal', vertical: 'Vertical',
+    left: 'Left', center: 'Centre', right: 'Right', contain: 'Contain', cover: 'Fill (crop)', stretch: 'Stretch', fit: 'Fit (never enlarge)',
+    app: 'App setting', time: 'Time', 'time-seconds': 'Time with seconds', date: 'Date',
+    weekday: 'Weekday', 'date-long': 'Long date',
+  };
+
+  function control(tag, type) {
+    const node = document.createElement(tag);
+    if (type) node.type = type;
+    return node;
+  }
+
   function field(key, spec, value, onInput) {
-    const row = document.createElement('label');
+    const row = document.createElement(spec.kind === 'color' || spec.slider ? 'div' : 'label');
     row.className = 'field';
     const label = document.createElement('span');
     label.textContent = spec.label;
+    row.append(label);
+
     let input;
     if (spec.kind === 'choice') {
-      input = document.createElement('select');
-      input.append(...spec.options.map((o) => new Option(o, o)));
+      input = control('select');
+      input.append(...spec.options.map((o) => new Option(NAMES[o] || o, o)));
+    } else if (spec.kind === 'binding') {
+      input = control('select');
+      input.dataset.binding = '';
+      input.dataset.chosen = value;
+      fillBinding(input);
     } else if (spec.kind === 'text') {
-      input = document.createElement('textarea');
+      input = control('textarea');
+    } else if (spec.kind === 'boolean') {
+      input = control('input', 'checkbox');
+      input.checked = value;
     } else {
-      input = document.createElement('input');
-      input.type = spec.kind;
+      input = control('input', spec.kind);
       if (spec.kind === 'number') {
         input.min = spec.min;
         input.max = spec.max;
@@ -277,16 +366,70 @@
       }
     }
     input.dataset.key = key;
-    input.value = value;
+    input.setAttribute('aria-label', spec.label);
+    if (spec.kind !== 'boolean') input.value = value;
+
+    // A second control for the same value: a slider, or a typed HEX colour.
+    let companion = null;
+    if (spec.slider) {
+      companion = control('input', 'range');
+      companion.min = spec.min;
+      companion.max = spec.max;
+      companion.step = spec.step;
+      companion.value = value;
+      companion.dataset.for = key;
+      companion.setAttribute('aria-label', `${spec.label} slider`);
+      companion.addEventListener('input', () => {
+        input.value = companion.value;
+        onInput(companion.value);
+      });
+      input.className = 'short';
+    } else if (spec.kind === 'color') {
+      companion = control('input', 'text');
+      companion.className = 'hex';
+      companion.maxLength = 7;
+      companion.value = value;
+      companion.dataset.for = key;
+      companion.setAttribute('aria-label', `${spec.label} HEX`);
+      companion.addEventListener('input', () => {
+        const typed = companion.value.trim().replace(/^#?/, '#');
+        if (!/^#[0-9a-f]{6}$/i.test(typed)) return;
+        input.value = typed.toLowerCase();
+        onInput(typed);
+      });
+      companion.addEventListener('blur', () => paintProps());
+      input.className = 'swatch';
+    }
+
     input.addEventListener('input', () => {
       // Empty or half-typed numbers are left alone until they mean something.
       if (spec.kind === 'number' && input.value === '') return;
-      onInput(input.value);
+      const next = spec.kind === 'boolean' ? input.checked : input.value;
+      if (spec.kind === 'binding') input.dataset.chosen = next;
+      if (companion) companion.value = next;
+      onInput(next);
     });
     // Leaving a field shows what was actually accepted.
     input.addEventListener('blur', () => paintProps());
-    row.append(label, input);
+
+    if (spec.slider) row.append(companion, input);
+    else if (companion) row.append(input, companion);
+    else row.append(input);
     return row;
+  }
+
+  function section(name, children) {
+    const box = document.createElement('details');
+    box.dataset.section = name;
+    box.open = openSections.has(name);
+    const title = document.createElement('summary');
+    title.textContent = name;
+    box.append(title, ...children);
+    box.addEventListener('toggle', () => {
+      if (box.open) openSections.add(name);
+      else openSections.delete(name);
+    });
+    return box;
   }
 
   function actionButton(text, onClick) {
@@ -305,19 +448,32 @@
     return out;
   }
 
+  const shownProps = (layer) =>
+    Object.entries(M.TYPES[layer.type].props).filter(([, spec]) =>
+      spec.kind !== 'asset' && (!spec.showIf || layer.props[spec.showIf[0]] === spec.showIf[1]));
+
   function paintProps() {
     const layer = selectedLayer();
-    const id = layer ? `${layer.id}:${layer.locked}` : null;
+    // Changes of element, lock or which controls apply need a rebuild.
+    const id = layer
+      ? `${layer.id}:${layer.locked}:${shownProps(layer).map(([k]) => k).join()}`
+      : null;
     const panel = el('props');
 
     // Same element: update in place so typing is never interrupted.
     if (id === propsFor) {
       const now = values(layer);
-      for (const input of panel.querySelectorAll('[data-key]')) {
-        if (input !== document.activeElement) input.value = now[input.dataset.key];
+      for (const input of panel.querySelectorAll('[data-key], [data-for]')) {
+        if (input === document.activeElement) continue;
+        const value = now[input.dataset.key || input.dataset.for];
+        if (input.type === 'checkbox') input.checked = value;
+        else input.value = value;
       }
       return;
     }
+    const focused = panel.contains(document.activeElement)
+      ? document.activeElement.dataset.key
+      : null;
     propsFor = id;
     el('props-title').textContent = layer ? M.TYPES[layer.type].label : 'Dashboard';
 
@@ -340,14 +496,19 @@
       frame.append(field(key, { ...M.FRAME[key], label }, layer[key], (v) => change({ [key]: v })));
     }
     const rest = ['rotation', 'opacity'].map((key) =>
-      field(key, M.FRAME[key], layer[key], (v) => change({ [key]: v }))
+      field(key, { ...M.FRAME[key], slider: true,
+        ...(key === 'rotation' ? { min: -180, max: 180 } : {}) },
+      layer[key], (v) => change({ [key]: v }))
     );
 
-    const heading = document.createElement('h2');
-    heading.textContent = 'Style';
-    const props = Object.entries(M.TYPES[layer.type].props).map(([key, spec]) =>
-      field(`props.${key}`, spec, layer.props[key], (v) => change({ props: { [key]: v } }))
-    );
+    const sections = new Map();
+    for (const [key, spec] of shownProps(layer)) {
+      const name = spec.group || 'Style';
+      if (!sections.has(name)) sections.set(name, []);
+      sections.get(name).push(
+        field(`props.${key}`, spec, layer.props[key], (v) => change({ props: { [key]: v } }))
+      );
+    }
 
     const { width, height } = state.dashboard.canvas;
     const actions = document.createElement('div');
@@ -360,25 +521,107 @@
       actionButton('Duplicate', () => duplicate(layer.id)),
       actionButton('Delete', () => commit(M.removeLayer(state.dashboard, layer.id)))
     );
+    if (layer.type === 'image') {
+      actions.append(
+        actionButton('Replace image…', () => pickImage(layer.id)),
+        actionButton('Set as background', () =>
+          commit(M.setAsBackground(state.dashboard, layer.id)))
+      );
+    }
 
-    panel.replaceChildren(frame, ...rest, heading, ...props, actions);
+    // "Style" holds the properties of simple elements; keep it open for them.
+    if (sections.size === 1) openSections.add('Style');
+    panel.replaceChildren(
+      section('Layout', [frame, ...rest]),
+      ...[...sections].map(([name, children]) => section(name, children)),
+      actions
+    );
     if (layer.locked) {
-      for (const control of panel.querySelectorAll('input, select, textarea, button')) {
-        control.disabled = true;
+      for (const input of panel.querySelectorAll('input, select, textarea, button')) {
+        input.disabled = true;
       }
     }
+    if (focused) {
+      const again = panel.querySelector(`[data-key="${focused}"]`);
+      if (again) again.focus();
+    }
   }
+
+  /* ---------- images ---------- */
+
+  const dataUrl = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
+  /** The original bytes are kept; the picture is decoded only to measure it. */
+  async function readImage(file) {
+    const data = await dataUrl(file);
+    const picture = new Image();
+    picture.src = data;
+    await picture.decode();
+    return { name: file.name, data, width: picture.naturalWidth, height: picture.naturalHeight };
+  }
+
+  /** What the file picker is for: a new element, a replacement, or the example. */
+  let pending = null;
+
+  function pickImage(purpose) {
+    pending = purpose || null;
+    el('image-file').value = '';
+    el('image-file').click();
+  }
+
+  function takeImage(asset, purpose) {
+    if (purpose === 'example') {
+      const example = window.DashboardExamples.gaugeExample(M, asset);
+      if (!example) return false;
+      propsFor = undefined;
+      commit(example, null);
+      return true;
+    }
+    if (purpose) {
+      const stored = M.addAsset(state.dashboard, asset);
+      if (!stored.id) return false;
+      // A locked layer's properties are not editable, so this never sees one.
+      commit(M.updateLayer(stored.dashboard, purpose, { props: { asset: stored.id } }));
+      return true;
+    }
+    const added = M.addImage(state.dashboard, asset);
+    if (added.id) commit(added.dashboard, added.id);
+    return !!added.id;
+  }
+
+  el('image-file').addEventListener('change', async () => {
+    const [file] = el('image-file').files;
+    if (!file) return;
+    let ok = false;
+    try {
+      ok = takeImage(await readImage(file), pending);
+    } catch {
+      ok = false;
+    }
+    el('notice').textContent = ok ? '' : `Could not use ${file.name}: PNG, JPG or WebP up to 30 MB.`;
+  });
 
   /* ---------- toolbar ---------- */
 
   el('add-buttons').append(
-    ...Object.entries(M.TYPES).map(([type, spec]) =>
-      actionButton(spec.label, () => {
-        const result = M.addLayer(state.dashboard, type);
+    ...M.PRESETS.map((preset) =>
+      actionButton(preset.label, () => {
+        const result = M.addPreset(state.dashboard, preset.id);
         if (result.id) commit(result.dashboard, result.id);
       })
-    )
+    ),
+    actionButton('Image…', () => pickImage())
   );
+
+  el('btn-example').addEventListener('click', () => {
+    if (state.dashboard.layers.length && !window.confirm('Discard this unsaved dashboard?')) return;
+    pickImage('example');
+  });
 
   el('dash-name').addEventListener('input', (e) => {
     state.dashboard = { ...state.dashboard, name: e.target.value.slice(0, 60) };
@@ -414,8 +657,17 @@
   paint();
   fit();
 
-  /** Read-only view for the UI test. */
+  // The app already polls once a second; the Studio only listens to that.
+  if (window.studioBridge) {
+    window.studioBridge.onFeed(setFeed);
+    window.studioBridge.getFeed().then((first) => first && !feed && setFeed(first));
+  }
+  // Clocks must tick even with no sensor feed. Unchanged layers are not redrawn.
+  setInterval(paintStage, 1000);
+
+  /** For the UI test. */
   window.studio = {
+    setFeed,
     get dashboard() { return state.dashboard; },
     get selected() { return state.selected; },
     get zoom() { return state.zoom; },

@@ -196,6 +196,107 @@ app.whenReady().then(async () => {
     await press('#btn-preview');
   });
 
+  const PNG = fs.readFileSync(path.join(__dirname, '..', 'assets', 'icon.png')).toString('base64');
+  const feed = (cpu) => ({
+    reading: { cpu: { tempC: cpu, usagePct: 30, clockMHz: 5225 }, memory: { usagePct: 40 }, custom: {} },
+    sensors: [{ key: '/x/fan/0', hardwareName: 'Board', name: 'Pump', type: 'Fan', value: 1500, unit: 'RPM' }],
+    units: 'C',
+  });
+  const send = async (cpu) => { await js(`studio.setFeed(${JSON.stringify(feed(cpu))})`); await wait(80); };
+  const inLayer = async (code) => {
+    const { s } = await studio();
+    return js(`(() => { const n = document.querySelector('#stage [data-layer="${s}"]'); return ${code}; })()`);
+  };
+  const part = (name) => inLayer(`(n.querySelector('[data-part="${name}"]') || {}).textContent`);
+  const preset = (label) => js(`[...document.querySelectorAll('#add-buttons button')]
+      .find((b) => b.textContent === '${label}').click()`);
+
+  await step('every widget preset renders', async () => {
+    await js('window.confirm = () => true; 0');
+    await press('#btn-new');
+    await send(52);
+    for (const label of ['Circular gauge', 'Semicircle gauge', 'Digital readout', 'Horizontal bar',
+      'Vertical bar', 'Line graph', 'Clock', 'Date']) {
+      await preset(label);
+      assert.ok(await inLayer('n.textContent.length > 0 || n.querySelector("svg, [data-part]") !== null'), label);
+    }
+    assert.strictEqual((await studio()).d.layers.length, 8);
+  });
+
+  await step('a gauge shows live data and a dash when it goes missing', async () => {
+    await press('#btn-new');
+    await preset('Circular gauge');
+    await send(52);
+    assert.deepStrictEqual([await part('value'), await part('unit')], ['52', '°C']);
+    const short = await inLayer(`n.querySelectorAll('[data-part="fill"]').length`);
+    assert.strictEqual(short, 1);
+    await send(null);
+    assert.strictEqual(await part('value'), '--');
+    assert.strictEqual(await inLayer(`n.querySelectorAll('[data-part="fill"]').length`), 0);
+    await send(52);
+  });
+
+  await step('each widget binds its own sensor', async () => {
+    await set('props.sensor', 'sensor:/x/fan/0');
+    assert.deepStrictEqual([await part('value'), await part('unit')], ['1500', 'RPM']);
+    await preset('Digital readout');
+    assert.strictEqual(await part('value'), '52°C');
+    await set('props.sensor', 'slot:cpuLoad');
+    assert.strictEqual(await part('value'), '30%');
+  });
+
+  await step('HEX, slider, toggle and conditional gauge controls work', async () => {
+    await press('#btn-new');
+    await preset('Circular gauge');
+    await js(`(() => { const h = document.querySelector('[data-for="props.color"]');
+      h.focus(); h.value = '#112233'; h.dispatchEvent(new Event('input')); h.blur(); })()`);
+    assert.strictEqual((await selected()).props.color, '#112233');
+    await js(`(() => { const r = document.querySelector('[data-for="props.thickness"]');
+      r.value = 80; r.dispatchEvent(new Event('input')); })()`);
+    assert.strictEqual((await selected()).props.thickness, 80);
+    assert.strictEqual(await js(`document.querySelector('[data-key="props.color2"]')`), null);
+    await set('props.colorMode', 'gradient');
+    assert.ok(await js(`!!document.querySelector('[data-key="props.color2"]')`));
+    assert.ok(await inLayer(`n.querySelectorAll('[data-part="fill"]').length > 10`));
+    await js(`document.querySelector('[data-key="props.showUnit"]').click()`);
+    assert.strictEqual(await part('unit'), undefined);
+    assert.ok(await js(`document.querySelectorAll('#props details').length >= 7`));
+  });
+
+  await step('a graph draws a line from successive readings', async () => {
+    await preset('Line graph');
+    for (const v of [40, 50, 60]) await send(v);
+    const points = await inLayer(`n.querySelector('polyline').getAttribute('points').split(' ').length`);
+    assert.strictEqual(points, 3);
+  });
+
+  await step('an image imports through the file input at full resolution', async () => {
+    await js(`(() => {
+      const bytes = Uint8Array.from(atob('${PNG}'), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], 'logo.png', { type: 'image/png' }));
+      const input = document.getElementById('image-file');
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change'));
+    })()`);
+    await wait(400);
+    const l = await selected();
+    const { d } = await studio();
+    assert.strictEqual(l.type, 'image');
+    assert.strictEqual(d.assets[l.props.asset].data, 'data:image/png;base64,' + PNG);
+    assert.strictEqual(await inLayer(`n.querySelector('img').naturalWidth`), d.assets[l.props.asset].width);
+    await js(`[...document.querySelectorAll('.actions button')]
+      .find((b) => b.textContent === 'Set as background').click()`);
+    const after = (await studio()).d.layers[0];
+    assert.deepStrictEqual([after.id, after.locked, after.width], [l.id, true, 1480]);
+  });
+
+  await step('a sensor tick leaves unchanged elements alone', async () => {
+    await js('window.kept = document.querySelector("#stage img"); 0');
+    await send(70);
+    assert.ok(await js('window.kept === document.querySelector("#stage img")'));
+  });
+
   await step('no console errors or warnings', async () => {
     assert.deepStrictEqual(problems, []);
   });

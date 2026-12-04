@@ -76,9 +76,12 @@ elevated. It is entirely optional; every other readout works without it.
 ## Dashboard Studio (in development)
 
 Open it from the button at the top of the app window or from the tray menu.
-It edits a 1480 x 720 design made of layers: rectangles, ellipses and text so
-far. Elements can be dragged, resized, renamed, reordered, locked, hidden,
-duplicated and deleted, with numeric position, size, rotation and opacity.
+It edits a 1480 x 720 design made of layers: shapes, text, images (PNG, JPG,
+WebP), gauges, readouts, progress bars, line graphs, clock and date. Each data
+widget picks its own sensor, either following the Readouts tab or pinned to one
+LibreHardwareMonitor sensor, and shows live values. Ranges and warning
+thresholds are in the sensor's own unit (Celsius for temperatures).
+**Example…** builds a gauge dashboard on a picture you choose.
 
 Designs are **not saved yet** and **cannot be sent to the panel yet**.
 
