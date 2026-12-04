@@ -818,6 +818,7 @@ function wire() {
   slider('max-fps', 'max-fps-out', 'maxFps');
 
   el('flip').addEventListener('change', (e) => patch({ flipped: e.target.checked }));
+  el('btn-studio').addEventListener('click', () => window.control.openStudio());
   el('btn-lhm-start').addEventListener('click', async () => {
     sayLhm('Waiting for Windows to ask…');
     const result = await window.control.startLhm();

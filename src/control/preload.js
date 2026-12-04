@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('control', {
   /** Hardware sensors with current values, for the source pickers. */
   listSensors: () => ipcRenderer.invoke('sensors:list'),
 
+  /** The dashboard design window. */
+  openStudio: () => ipcRenderer.invoke('studio:open'),
+
   /** Saved looks. */
   savePreset: (name) => ipcRenderer.invoke('presets:save', name),
   applyPreset: (id) => ipcRenderer.invoke('presets:apply', id),

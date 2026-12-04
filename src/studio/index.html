@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'"
+    />
+    <title>Dashboard Studio</title>
+    <link rel="stylesheet" href="studio.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <div class="group">
+        <span class="brand">Dashboard Studio</span>
+        <input id="dash-name" class="name" maxlength="60" aria-label="Dashboard name" />
+        <button id="btn-new" title="Start an empty dashboard">New</button>
+      </div>
+      <div class="group">
+        <button disabled title="Arrives with milestone 2D">Undo</button>
+        <button disabled title="Arrives with milestone 2D">Redo</button>
+      </div>
+      <div class="group">
+        <button id="btn-zoom-out" title="Zoom out">−</button>
+        <output id="zoom-out">100%</output>
+        <button id="btn-zoom-in" title="Zoom in">+</button>
+        <button id="btn-fit" title="Fit the canvas to the window">Fit</button>
+        <button id="btn-actual" title="One panel pixel per screen pixel">1:1</button>
+      </div>
+      <div class="group">
+        <button id="btn-preview" aria-pressed="false" title="Hide editing controls">Preview</button>
+        <button class="primary" disabled title="Arrives with milestone 2C">Apply to LCD</button>
+      </div>
+    </header>
+
+    <main class="panes">
+      <aside class="pane left">
+        <h2>Add element</h2>
+        <div class="add" id="add-buttons"></div>
+        <h2>Layers <small>top first</small></h2>
+        <ul id="layers"></ul>
+        <p class="empty" id="layers-empty">No layers yet. Add an element above.</p>
+      </aside>
+
+      <section class="viewport" id="viewport">
+        <div class="board" id="board">
+          <div class="stage" id="stage"></div>
+          <div class="chrome" id="chrome"></div>
+        </div>
+      </section>
+
+      <aside class="pane right">
+        <h2 id="props-title">Dashboard</h2>
+        <div id="props"></div>
+      </aside>
+    </main>
+
+    <footer class="statusbar">
+      <span id="status">1480 × 720</span>
+      <span>Drafts are not saved yet — closing the app discards this design.</span>
+    </footer>
+
+    <script src="../../themes/_shared/dashboard-model.js"></script>
+    <script src="../../themes/_shared/dashboard-render.js"></script>
+    <script src="studio.js"></script>
+  </body>
+</html>

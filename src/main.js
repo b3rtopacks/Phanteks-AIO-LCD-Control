@@ -77,6 +77,7 @@ function paintRateFor(maxFps) {
 let display = null;
 let offscreen = null;
 let control = null;
+let studio = null;
 let tray = null;
 let sensors = null;
 let weather = null;
@@ -984,6 +985,35 @@ function createControlWindow() {
   });
 }
 
+/**
+ * Dashboard Studio, the design window. It needs no preload yet: it only edits
+ * its own page and cannot reach the panel.
+ */
+function showStudio() {
+  if (studio && !studio.isDestroyed()) {
+    studio.show();
+    studio.focus();
+    return;
+  }
+  studio = new BrowserWindow({
+    width: 1440,
+    height: 860,
+    minWidth: 1100,
+    minHeight: 640,
+    backgroundColor: '#0a0c10',
+    autoHideMenuBar: true,
+    icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  studio.loadFile(path.join(__dirname, 'studio', 'index.html'));
+  // Hidden rather than destroyed, so an unsaved design outlives the window.
+  studio.on('close', (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    studio.hide();
+  });
+}
+
 function createTray() {
   if (!fs.existsSync(ICON_PATH)) return;
   const icon = nativeImage.createFromPath(ICON_PATH).resize({ width: 16, height: 16 });
@@ -992,6 +1022,7 @@ function createTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Open AIO LCD', click: showControl },
+      { label: 'Dashboard Studio', click: showStudio },
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() },
     ])
@@ -1448,6 +1479,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('themes:list', () => listThemes());
+  ipcMain.handle('studio:open', () => showStudio());
 
   // Every sensor with its current value, plus what automatic mode would use.
   ipcMain.handle('sensors:list', () =>

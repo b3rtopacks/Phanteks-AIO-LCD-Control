@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('control', {
   applyPreset: async () => ({}),
   deletePreset: async () => ({}),
   searchPlace: async () => [],
+  openStudio: async () => {},
   listThemes: async () => ['default', 'clock', 'dashboard', 'minimal', 'alarm', 'split'],
   startLhm: async () => ({ ok: true }),
   locateLhm: async () => ({ ok: false, reason: 'cancelled' }),

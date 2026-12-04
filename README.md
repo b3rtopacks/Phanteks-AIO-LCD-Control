@@ -73,6 +73,19 @@ CPU temperature needs ring-0 access, so it comes from
 over localhost rather than from this app, which loads no driver and never runs
 elevated. It is entirely optional; every other readout works without it.
 
+## Dashboard Studio (in development)
+
+Open it from the button at the top of the app window or from the tray menu.
+It edits a 1480 x 720 design made of layers: rectangles, ellipses and text so
+far. Elements can be dragged, resized, renamed, reordered, locked, hidden,
+duplicated and deleted, with numeric position, size, rotation and opacity.
+
+Designs are **not saved yet** and **cannot be sent to the panel yet**.
+
+The data model and renderer are in `themes/_shared/dashboard-*.js`, shared so
+that the editor and the panel will draw with the same code. Tests: `npm test`,
+and `npm run test:studio` for the editor itself (no hardware involved).
+
 ## Diagnostic scripts
 
 `scripts/` holds the tools used to work the hardware out. The useful ones:

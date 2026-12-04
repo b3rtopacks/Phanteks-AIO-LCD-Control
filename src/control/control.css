@@ -665,3 +665,5 @@ input[type="color"] {
 #group-sources { min-width: 0; }
 #source-list .key { flex-basis: 118px; }
 #source-list select { width: 0; }
+
+#btn-studio { margin-left: auto; margin-right: 16px; }
