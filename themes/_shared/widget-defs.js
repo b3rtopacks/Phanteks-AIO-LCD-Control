@@ -43,7 +43,32 @@
     return { time: `${h}:${mm}`, suffix: now.getHours() >= 12 ? 'PM' : 'AM' };
   }
 
+  /** A user-chosen sensor: fan speeds and anything else LHM reports. */
+  const chosenSensor = (id, label, icon) => ({
+    id,
+    requires: 'lhm',
+    label,
+    icon,
+    build: ({ sensors, settings }) => {
+      const s = sensors && sensors.custom && sensors.custom[id];
+      if (!s) return null;
+      const isTemp = s.type === 'Temperature';
+      const shown = isTemp ? temp(s.value, settings.units) : { value: s.value, unit: s.unit };
+      const digits = ['Temperature', 'Fan', 'Load', 'Clock'].includes(s.type) ? 0 : 1;
+      return {
+        label: s.name,
+        value: n(shown.value, digits) ?? '--',
+        unit: shown.value == null ? '' : shown.unit,
+        level: s.type === 'Load' || isTemp ? s.value : undefined,
+      };
+    },
+  });
+
   const WIDGETS = [
+    chosenSensor('fan1', 'Fan speed 1', 'power'),
+    chosenSensor('fan2', 'Fan speed 2', 'power'),
+    chosenSensor('custom1', 'Custom sensor 1', 'thermometer'),
+    chosenSensor('custom2', 'Custom sensor 2', 'thermometer'),
     {
       id: 'clock',
       label: 'Clock',
@@ -389,6 +414,7 @@
     ['GPU', ['gpuTemp', 'gpuLoad', 'gpuPower', 'gpuMemory', 'gpuName']],
     ['Memory & storage', ['ram', 'ramFree', 'disk', 'diskFree']],
     ['Network', ['netDown', 'netUp']],
+    ['Fans & other sensors', ['fan1', 'fan2', 'custom1', 'custom2']],
     ['Weather', ['weather', 'weatherFeels', 'humidity', 'wind', 'location']],
   ];
 

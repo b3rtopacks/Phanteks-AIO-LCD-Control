@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld('control', {
   /** Available theme folder names. */
   listThemes: () => ipcRenderer.invoke('themes:list'),
 
+  /** Hardware sensors with current values, for the source pickers. */
+  listSensors: () => ipcRenderer.invoke('sensors:list'),
+
   /** Saved looks. */
   savePreset: (name) => ipcRenderer.invoke('presets:save', name),
   applyPreset: (id) => ipcRenderer.invoke('presets:apply', id),

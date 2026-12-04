@@ -41,7 +41,7 @@ Panel.onData(({ sensors, settings, now, stale }) => {
     el('cpu-val').textContent = Panel.num(cpuTemp.value);
     el('cpu-unit').textContent = cpuTemp.unit;
     Panel.ring(el('ring-cpu'), sensors.cpu.tempC);
-    el('cpu-sub').textContent = `${Panel.num(sensors.cpu.usagePct)}% load`;
+    el('cpu-sub').textContent = `${Panel.num(sensors.cpu.usagePct) ?? '--'}% load`;
   } else {
     el('cpu-val').textContent = Panel.num(sensors.cpu.usagePct) ?? '--';
     el('cpu-unit').textContent = '%';
@@ -58,7 +58,7 @@ Panel.onData(({ sensors, settings, now, stale }) => {
     Panel.ring(el('ring-gpu'), sensors.gpu.tempC);
     Panel.severity(el('card-gpu'), sensors.gpu.tempC, 70, 83);
     el('gpu-sub').textContent =
-      `${Panel.num(sensors.gpu.usagePct)}% · ${Panel.num(sensors.gpu.powerW)} W`;
+      `${Panel.num(sensors.gpu.usagePct) ?? '--'}% · ${Panel.num(sensors.gpu.powerW) ?? '--'} W`;
   } else {
     el('gpu-val').textContent = '--';
     el('gpu-sub').textContent = 'no NVIDIA GPU found';

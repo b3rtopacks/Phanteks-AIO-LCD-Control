@@ -66,6 +66,7 @@ function render() {
   el('sensor-mem').checked = !!settings.sensors.memory;
   el('sensor-disk').checked = settings.sensors.disk !== false;
   renderWidgetPicker();
+  void refreshSources();
   renderWeather();
   renderPresets();
 
@@ -550,6 +551,93 @@ function unmetRequirement(requires) {
 
   return null;
 }
+
+/* ---------- sensor sources ---------- */
+
+const formatReading = (r) =>
+  r && Number.isFinite(r.value)
+    ? `${Number(r.value.toFixed(r.unit === 'V' ? 3 : 1))} ${r.unit}`.trim()
+    : '—';
+
+/** Build one <select> per slot, or just refresh the readings in place. */
+async function refreshSources() {
+  const list = el('source-list');
+  if (!list || !window.control.listSensors || !settings) return;
+  const { slots, sensors, automatic } = await window.control.listSensors();
+  const choices = settings.sensorSources || {};
+
+  for (const slot of slots) {
+    let select = el(`source-${slot.id}`);
+    if (!select) {
+      const row = document.createElement('label');
+      row.className = 'row';
+      const key = document.createElement('span');
+      key.className = 'key';
+      key.textContent = slot.label;
+      select = document.createElement('select');
+      select.id = `source-${slot.id}`;
+      select.addEventListener('change', () => {
+        select.blur();
+        patch({ sensorSources: { ...settings.sensorSources, [slot.id]: select.value } });
+      });
+      row.append(key, select);
+      list.append(row);
+    }
+
+    const chosen = choices[slot.id] || '';
+    const matching = sensors.filter((s) => !slot.types || slot.types.includes(s.type));
+    const auto = automatic[slot.id];
+    const wanted = [
+      {
+        value: '',
+        group: '',
+        text: auto ? `Automatic (${formatReading(auto)}) — ${auto.name}` : slot.id.startsWith('custom') ? 'None' : 'Automatic',
+      },
+      ...matching.map((s) => ({
+        value: s.key,
+        group: s.hardwareName,
+        text: `${s.name}${slot.types ? '' : ` (${s.type})`} — ${formatReading(s)}`,
+      })),
+    ];
+    if (chosen && !matching.some((s) => s.key === chosen)) {
+      wanted.push({ value: chosen, group: '', text: `Unavailable — ${chosen}` });
+    }
+
+    // Replacing options would shut an open dropdown, so only do it when the
+    // set of sensors changes; otherwise just update the text.
+    const signature = wanted.map((o) => o.value).join('\n');
+    if (select.dataset.signature !== signature) {
+      const groups = new Map();
+      const nodes = [];
+      for (const o of wanted) {
+        const option = new Option(o.text, o.value);
+        if (!o.group) {
+          nodes.push(option);
+          continue;
+        }
+        if (!groups.has(o.group)) {
+          const group = document.createElement('optgroup');
+          group.label = o.group;
+          groups.set(o.group, group);
+          nodes.push(group);
+        }
+        groups.get(o.group).append(option);
+      }
+      select.replaceChildren(...nodes);
+      select.dataset.signature = signature;
+    } else {
+      const text = new Map(wanted.map((o) => [o.value, o.text]));
+      for (const option of select.options) option.textContent = text.get(option.value);
+    }
+    select.value = chosen;
+  }
+}
+
+// Live readings while the tab is on screen.
+setInterval(() => {
+  const panel = document.querySelector('[data-panel="readouts"]');
+  if (panel && panel.classList.contains('active') && !document.hidden) void refreshSources();
+}, 2000);
 
 /* ---------- LibreHardwareMonitor ---------- */
 

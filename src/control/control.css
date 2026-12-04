@@ -660,3 +660,8 @@ input[type="color"] {
   height: 8px !important;
   border-radius: 50%;
 }
+
+/* Long sensor names must not widen the column. */
+#group-sources { min-width: 0; }
+#source-list .key { flex-basis: 118px; }
+#source-list select { width: 0; }

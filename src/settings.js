@@ -64,6 +64,24 @@ const DEFAULTS = {
   },
 
   /**
+   * Which hardware sensor feeds each readout, by LHM SensorId. '' means
+   * automatic. Not part of presets: it describes this PC, not a look.
+   */
+  sensorSources: {
+    cpuTemp: '',
+    cpuLoad: '',
+    cpuClock: '',
+    gpuTemp: '',
+    gpuLoad: '',
+    gpuPower: '',
+    ramLoad: '',
+    fan1: '',
+    fan2: '',
+    custom1: '',
+    custom2: '',
+  },
+
+  /**
    * Widgets drawn over the chosen image or video.
    *
    * Costly for animated media: the panel plays video and GIFs from its own

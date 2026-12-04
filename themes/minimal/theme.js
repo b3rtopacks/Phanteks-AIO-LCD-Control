@@ -21,7 +21,7 @@ function choose(sensors, settings) {
       pct: sensors.gpu.usagePct,
       warn: 70,
       hot: 83,
-      foot: `${Panel.num(sensors.gpu.usagePct)}% load · ${Panel.num(sensors.gpu.powerW)} W`,
+      foot: `${Panel.num(sensors.gpu.usagePct) ?? '--'}% load · ${Panel.num(sensors.gpu.powerW) ?? '--'} W`,
     };
   }
 
@@ -35,7 +35,7 @@ function choose(sensors, settings) {
       warn: 75,
       hot: 90,
       foot: hasTemp
-        ? `${Panel.num(sensors.cpu.usagePct)}% load`
+        ? `${Panel.num(sensors.cpu.usagePct) ?? '--'}% load`
         : 'temperature needs LibreHardwareMonitor',
     };
   }

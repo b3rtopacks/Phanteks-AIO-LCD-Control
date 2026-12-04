@@ -24,6 +24,7 @@ const os = require('os');
 const fs = require('fs');
 const { execFile } = require('child_process');
 const { LibreHardwareMonitor } = require('./lhm');
+const { SLOTS, autoSensor, applySelections } = require('./sensor-select');
 
 const NVIDIA_SMI = 'nvidia-smi';
 const NVIDIA_FIELDS = [
@@ -56,6 +57,10 @@ class Sensors {
     this._gpuMissing = false;
     // Optional: supplies CPU temperature when the user runs it. Absent is fine.
     this.lhm = new LibreHardwareMonitor(options.lhm || {});
+    /** Every sensor from the last read, for the picker. */
+    this.catalogue = [];
+    /** The last reading before any manual choice, i.e. what automatic gives. */
+    this.automatic = null;
   }
 
   /** CPU usage percentage since the previous call. */
@@ -149,20 +154,50 @@ class Sensors {
     };
   }
 
-  /** One full reading. Never throws. */
-  async read() {
+  /** The picker's view: every sensor, and what automatic mode uses now. */
+  describe() {
+    const base = this.automatic;
+    const own = (name, value, unit) => value != null && { name, value, unit };
+    // The OS and nvidia-smi lead where they exist; LHM fills the rest.
+    const builtIn = base
+      ? {
+          cpuLoad: own('Windows', base.cpu.usagePct, '%'),
+          ramLoad: own('Windows', base.memory.usagePct, '%'),
+        }
+      : {};
+    if (base && base.gpu && !this._gpuMissing) {
+      builtIn.gpuTemp = own('nvidia-smi', base.gpu.tempC, '°C');
+      builtIn.gpuLoad = own('nvidia-smi', base.gpu.usagePct, '%');
+      builtIn.gpuPower = own('nvidia-smi', base.gpu.powerW, 'W');
+    }
+
+    const automatic = {};
+    for (const { id } of SLOTS) {
+      if (builtIn[id]) {
+        automatic[id] = builtIn[id];
+        continue;
+      }
+      const hit = autoSensor(id, this.catalogue);
+      if (hit) {
+        const { hardwareName, name, value, unit } = hit;
+        automatic[id] = { name: `${hardwareName} › ${name}`, value, unit };
+      }
+    }
+    return { slots: SLOTS, sensors: this.catalogue, automatic };
+  }
+
+  /**
+   * One full reading. Never throws.
+   * @param choices settings.sensorSources: { slotId: sensorKey | '' }
+   */
+  async read(choices = {}) {
     const [gpu, lhm] = await Promise.all([this.readGpu(), this.lhm.read()]);
-    this._lhmTempC = lhm.cpuTempC;
+    this.catalogue = lhm.sensors;
 
     const cpu = this.readCpu();
-    cpu.tempC = lhm.cpuTempC;
+    cpu.clockMHz = null;
 
-    // Clock speed and network throughput come from the same LHM tree we were
-    // already fetching for temperature, so they cost one extra walk rather
-    // than another request.
-    cpu.clockMHz = lhm.cpuClockMHz ?? null;
-
-    return {
+    const raw = {
       time: new Date(),
       cpu,
       gpu,
@@ -173,6 +208,8 @@ class Sensors {
       uptimeSec: os.uptime(),
       lhmAvailable: lhm.available,
     };
+    this.automatic = applySelections(raw, lhm.sensors);
+    return applySelections(raw, lhm.sensors, choices);
   }
 }
 

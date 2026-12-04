@@ -1,6 +1,6 @@
 'use strict';
 /**
- * CPU temperature via LibreHardwareMonitor.
+ * Hardware sensors via LibreHardwareMonitor.
  *
  * Reading CPU temperature on Windows needs ring-0 access (MSRs), so some tool
  * has to load a kernel driver. This app deliberately does NOT: it contains no
@@ -20,6 +20,7 @@
  */
 
 const http = require('http');
+const { listSensors } = require('./sensor-select');
 
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 8085;
@@ -28,17 +29,6 @@ const REQUEST_TIMEOUT_MS = 1500;
 /** Refuse absurd responses rather than buffering whatever arrives. */
 const MAX_BYTES = 4 * 1024 * 1024;
 
-/** Sensor names that represent overall CPU temperature, best first. */
-const CPU_TEMP_PATTERNS = [
-  /^cpu package$/i,
-  /tctl\/tdie/i,
-  /^core \(tctl\/tdie\)$/i,
-  /^cpu die \(average\)$/i,
-  /^tdie$/i,
-  /^tctl$/i,
-  /^cpu$/i,
-];
-
 /** Parse "45.3 °C" -> 45.3. Returns null for anything unexpected. */
 function parseValue(text) {
   if (typeof text !== 'string') return null;
@@ -46,29 +36,6 @@ function parseValue(text) {
   if (!m) return null;
   const n = Number.parseFloat(m[1].replace(',', '.'));
   return Number.isFinite(n) ? n : null;
-}
-
-const isCelsius = (text) => typeof text === 'string' && text.includes('°C');
-
-/**
- * Walk LHM's node tree collecting temperature sensors.
- * Defensive throughout - the shape is not guaranteed and comes over a socket.
- */
-function collectTemperatures(node, out = [], depth = 0) {
-  if (!node || typeof node !== 'object' || depth > 12) return out;
-
-  if (typeof node.Text === 'string' && isCelsius(node.Value)) {
-    const value = parseValue(node.Value);
-    // Reject impossible readings rather than displaying nonsense.
-    if (value !== null && value > -50 && value < 150) {
-      out.push({ name: node.Text, value });
-    }
-  }
-
-  if (Array.isArray(node.Children)) {
-    for (const child of node.Children) collectTemperatures(child, out, depth + 1);
-  }
-  return out;
 }
 
 /**
@@ -93,21 +60,6 @@ function collectByUnit(node, unit, out = [], depth = 0) {
   return out;
 }
 
-/**
- * Highest core clock, in MHz.
- *
- * The maximum rather than an average: on a boosting CPU the interesting
- * number is what the fastest core is doing, and averaging across parked cores
- * produces a figure that matches nothing the user would recognise.
- */
-function pickCpuClock(node) {
-  const clocks = collectByUnit(node, 'MHz').filter((c) => /core|cpu/i.test(c.name));
-  if (!clocks.length) return null;
-  const top = Math.max(...clocks.map((c) => c.value));
-  // Bus speed is also MHz and is an order of magnitude lower; ignore nonsense.
-  return top > 200 && top < 10000 ? top : null;
-}
-
 /** Network throughput in KB/s, summed across interfaces that are moving data. */
 function pickNetwork(node) {
   const speeds = collectByUnit(node, 'KB/s');
@@ -120,15 +72,6 @@ function pickNetwork(node) {
     downKBs: speeds.length ? down : null,
     upKBs: speeds.length ? up : null,
   };
-}
-
-/** Pick the reading that best represents overall CPU temperature. */
-function pickCpuTemp(temps) {
-  for (const pattern of CPU_TEMP_PATTERNS) {
-    const hit = temps.find((t) => pattern.test(t.name.trim()));
-    if (hit) return hit.value;
-  }
-  return null;
 }
 
 /** GET the sensor tree from loopback. Resolves null on any failure. */
@@ -178,17 +121,16 @@ class LibreHardwareMonitor {
     this.available = false;
   }
 
-  /** @returns {Promise<{cpuTempC:number|null, available:boolean}>} */
+  /** @returns {Promise<{sensors:object[], network:object|null, available:boolean}>} */
   async read() {
     const tree = await fetchTree(this.host, this.port);
     if (!tree) {
       this.available = false;
-      return { cpuTempC: null, cpuClockMHz: null, network: null, available: false };
+      return { sensors: [], network: null, available: false };
     }
     this.available = true;
     return {
-      cpuTempC: pickCpuTemp(collectTemperatures(tree)),
-      cpuClockMHz: pickCpuClock(tree),
+      sensors: listSensors(tree),
       network: pickNetwork(tree),
       available: true,
     };
@@ -202,9 +144,6 @@ module.exports = {
   // exported for tests
   parseValue,
   collectByUnit,
-  pickCpuClock,
   pickNetwork,
-  collectTemperatures,
-  pickCpuTemp,
 };
 

@@ -1318,7 +1318,7 @@ async function startSensorLoop() {
   const tick = async () => {
     try {
       const [raw, current] = await Promise.all([
-        sensors.read(),
+        sensors.read(settings.values.sensorSources),
         weather.read(settings.values.weather),
       ]);
       raw.weather = current;
@@ -1448,6 +1448,11 @@ function registerIpc() {
   });
 
   ipcMain.handle('themes:list', () => listThemes());
+
+  // Every sensor with its current value, plus what automatic mode would use.
+  ipcMain.handle('sensors:list', () =>
+    sensors ? sensors.describe() : { slots: [], sensors: [], automatic: {} }
+  );
 
   /*
    * Start LibreHardwareMonitor on request. Always a deliberate act - either
