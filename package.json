@@ -33,6 +33,7 @@
       "src/**/*",
       "themes/**/*",
       "assets/**/*",
+      "LICENSE",
       "package.json",
       "!node_modules/ffmpeg-static/README.md"
     ],

@@ -7,6 +7,31 @@ hardware readouts, plus motherboard RGB on MSI Mystic Light boards.
 Built because the vendor app is heavy, starts itself at boot and holds the panel
 open whether or not you are using it.
 
+## About this fork
+
+This is [b3rtopacks' fork](https://github.com/b3rtopacks/Phanteks-AIO-LCD-Control)
+of [AIO LCD by Daryl Lopez](https://github.com/daryl5291/Phanteks-AIO-LCD-Control),
+who wrote the original application. Version 0.3.0 adds to it:
+
+- **Black screen fix** for the LCD6-HD: the screen-off flag was inverted. See
+  [Screen flag and brightness](#screen-flag-and-brightness).
+- **Sensor selection**: readouts identify LibreHardwareMonitor sensors by their
+  identifiers, prefer the CPU's internal temperature sensor, and let you pick
+  the source of each reading.
+- **Dashboard Studio**: design your own 1480 × 720 dashboards, save several,
+  import and export them, and show one on the panel. See
+  [Dashboard Studio](#dashboard-studio).
+
+## Install
+
+1. Download `AIO.LCD.Setup.0.3.0.exe` from
+   [Releases](https://github.com/b3rtopacks/Phanteks-AIO-LCD-Control/releases/tag/v0.3.0).
+2. Quit NexLinq, and any running AIO LCD from its tray icon.
+3. Run the installer. It installs for your user only. It is not code-signed, so
+   Windows SmartScreen may warn: **More info**, then **Run anyway**.
+4. For CPU temperature, set up
+   [LibreHardwareMonitor](#librehardwaremonitor-cpu-temperature).
+
 ## What it does
 
 - **Themes** — seven built in, each a plain HTML page rendered offscreen and
@@ -66,12 +91,20 @@ app installs per-user into `%LOCALAPPDATA%\Programs`.
 
 Settings and the log live in `%APPDATA%\aio-lcd\`.
 
-## Optional: CPU temperature
+## LibreHardwareMonitor (CPU temperature)
 
 CPU temperature needs ring-0 access, so it comes from
 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
 over localhost rather than from this app, which loads no driver and never runs
-elevated. It is entirely optional; every other readout works without it.
+elevated. It is optional, but without it CPU temperature and sensors picked by
+name are unavailable.
+
+1. Download it from its own releases page and run it. It asks for
+   administrator rights.
+2. Turn on **Options → Remote Web Server → Run**, on the default port 8085.
+
+That web server has no password. This app only reads it from `127.0.0.1`; do
+not allow it through your firewall to the network.
 
 ## Dashboard Studio
 
@@ -123,7 +156,7 @@ pictures.
 
 ### Where it is kept
 
-In `%APPDATA%aio-lcddashboards`. Images are copied there, so the originals can
+In `%APPDATA%\aio-lcd\dashboards`. Images are copied there, so the originals can
 be moved or deleted. Unused images are removed when the app starts.
 
 ### Tests
@@ -135,6 +168,23 @@ hardware:
 - `npm test`: model, widgets, storage, packages and settings
 - `npm run test:studio`: the editor, driven with real input
 - `npm run test:app`: the whole app with a fake panel, across a restart
+
+## Known limitations
+
+- Developed against one LCD6-HD. Other panels and firmware versions are untested.
+- Dashboard Studio's automated tests use a stand-in panel. Rest Mode sleep and
+  wake, and return after a Windows restart, have no recorded hardware check for
+  a dashboard.
+- Gauge ranges and warning thresholds are entered in Celsius, even when
+  temperatures are shown in Fahrenheit.
+- The Studio has no undo or redo, multi-selection, grouping, rotation handle,
+  snapping or keyboard shortcuts.
+- Text uses a fixed list of six fonts.
+- Graph history is lost when the app restarts.
+- The Studio window stays loaded after closing, which uses extra memory.
+- Choosing another display mode in the main window leaves Studio mode. Before
+  going back to an older version, pick a theme, file or wallpaper first.
+- The installer is not code-signed.
 
 ## Diagnostic scripts
 
@@ -158,4 +208,6 @@ vendor app. Where something is assumed rather than established, the comments
 say so — several long debugging sessions came from a guess written down as a
 fact, and `src/rgb.js` carries the worst of them as a warning.
 
-MIT licensed.
+MIT licensed, copyright (c) 2026 Daryl Lopez; see [LICENSE](LICENSE). The
+installer also contains [FFmpeg](https://ffmpeg.org) (GPL v3, its licence files
+are installed beside it), Electron and other libraries under their own licences.
