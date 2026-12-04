@@ -26,6 +26,15 @@ contextBridge.exposeInMainWorld('aio', {
     return () => ipcRenderer.removeListener('settings', handler);
   },
 
+  /** Dashboard Studio page only: the design, its updates and its readings. */
+  getDashboard: () => ipcRenderer.invoke('panel:dashboard'),
+  onDashboard(callback) {
+    ipcRenderer.on('studio:dashboard', (_event, state) => callback(state));
+  },
+  onStudioData(callback) {
+    ipcRenderer.on('studio:data', (_event, feed) => callback(feed));
+  },
+
   /** Panel dimensions, in the orientation the theme draws in. */
   panelSize: () => ipcRenderer.invoke('panel-size'),
 });

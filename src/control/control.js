@@ -34,6 +34,7 @@ const isWorkshopPath = (p) => /workshop[\\/]content[\\/]431960/i.test(p || '');
 
 /** Where the current content came from, so the right view opens on launch. */
 function sourceForSettings(s) {
+  if (s.mode === 'studio') return 'studio';
   if (s.mode === 'web') return 'wallpaper';
   if (s.mode === 'media' && isWorkshopPath(s.media && s.media.path)) return 'wallpaper';
   return s.mode === 'media' ? 'media' : 'theme';
@@ -46,6 +47,10 @@ function applyModeUI() {
   el('panel-theme').hidden = uiSource !== 'theme';
   el('panel-media').hidden = uiSource !== 'media';
   el('panel-web').hidden = uiSource !== 'wallpaper';
+  el('mode-studio').classList.toggle('active', uiSource === 'studio');
+  el('panel-studio').hidden = uiSource !== 'studio';
+  el('studio-state').textContent =
+    settings && settings.mode === 'studio' ? 'On the panel' : 'Not showing';
 }
 
 function applyUnitUI(units) {
@@ -819,6 +824,7 @@ function wire() {
 
   el('flip').addEventListener('change', (e) => patch({ flipped: e.target.checked }));
   el('btn-studio').addEventListener('click', () => window.control.openStudio());
+  el('btn-studio-show').addEventListener('click', () => patch({ mode: 'studio' }));
   el('btn-lhm-start').addEventListener('click', async () => {
     sayLhm('Waiting for Windows to ask…');
     const result = await window.control.startLhm();

@@ -30,6 +30,7 @@ const { transcodeForPanel, isPlayable, clearCache } = require('./video');
 const { Weather, geocode, placeLabel } = require('./weather');
 const { MysticLight } = require('./rgb');
 const wallpaperEngine = require('./wallpaper-engine');
+const { DashboardService, PANEL_PAGE } = require('./dashboards/service');
 
 const THEMES_DIR = path.join(__dirname, '..', 'themes');
 const ICON_PATH = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -78,6 +79,7 @@ let display = null;
 let offscreen = null;
 let control = null;
 let studio = null;
+let dashboards = null;
 let tray = null;
 let sensors = null;
 let weather = null;
@@ -730,6 +732,8 @@ function sendPreview(source) {
 function contentPage() {
   const { mode, theme, web } = settings.values;
 
+  if (dashboards && dashboards.showing) return PANEL_PAGE;
+
   /*
    * A web wallpaper is somebody else's index.html on disk, loaded into the
    * same offscreen renderer a theme uses - because that is all a theme is.
@@ -778,6 +782,8 @@ async function applyContent() {
   // with handing playback to the panel's decoder. Overlay therefore forces the
   // streaming path for animated media; stills never used the native path.
   const wantsNative =
+    // Live preview borrows the panel without changing the saved mode.
+    !(dashboards && dashboards.previewing) &&
     mode === 'media' &&
     media.path &&
     isPlayable(media.path) &&
@@ -885,7 +891,7 @@ function listThemes() {
   try {
     return fs
       .readdirSync(THEMES_DIR, { withFileTypes: true })
-      .filter((e) => e.isDirectory() && e.name !== 'media')
+      .filter((e) => e.isDirectory() && e.name !== 'media' && e.name !== 'studio')
       .filter((e) => fs.existsSync(path.join(THEMES_DIR, e.name, 'index.html')))
       .map((e) => e.name);
   } catch {
@@ -985,8 +991,8 @@ function createControlWindow() {
   });
 }
 
-/** What the Studio is shown: this tick's reading, reused rather than re-read. */
-function studioFeed() {
+/** This tick's reading for dashboards, reused rather than read again. */
+function studioSource() {
   if (!lastReading) return null;
   return {
     reading: lastReading,
@@ -1022,9 +1028,11 @@ function showStudio() {
     },
   });
   studio.loadFile(path.join(__dirname, 'studio', 'index.html'));
-  // Hidden rather than destroyed, so an unsaved design outlives the window.
+  // Hidden rather than destroyed. Closing it also ends live preview, so the
+  // panel goes back to what was applied.
   studio.on('close', (event) => {
     if (quitting) return;
+    if (dashboards) dashboards.setLive(false);
     event.preventDefault();
     studio.hide();
   });
@@ -1371,9 +1379,7 @@ async function startSensorLoop() {
       raw.weather = current;
       const reading = JSON.parse(JSON.stringify(raw));
       lastReading = reading;
-      if (studio && !studio.isDestroyed() && studio.isVisible()) {
-        studio.webContents.send('studio:feed', studioFeed());
-      }
+      if (dashboards) dashboards.tick();
 
       if (reading.lhmAvailable) lhmLauncher.noteAvailable();
       else maybeAutoStartLhm(reading);
@@ -1499,7 +1505,7 @@ function registerIpc() {
 
   ipcMain.handle('themes:list', () => listThemes());
   ipcMain.handle('studio:open', () => showStudio());
-  ipcMain.handle('studio:feed', () => studioFeed());
+  dashboards.register({ ipcMain, dialog });
 
   // Every sensor with its current value, plus what automatic mode would use.
   ipcMain.handle('sensors:list', () =>
@@ -1782,6 +1788,24 @@ if (!app.requestSingleInstanceLock()) {
       log: logToFile,
     });
 
+    dashboards = new DashboardService({
+      dir: path.join(app.getPath('userData'), 'dashboards'),
+      version: app.getVersion(),
+      log: logToFile,
+      source: studioSource,
+      panel: () => (offscreen && !offscreen.isDestroyed() ? offscreen.webContents : null),
+      studio: () => (studio && !studio.isDestroyed() ? studio : null),
+      isStudioMode: () => settings.values.mode === 'studio',
+      reload: loadContent,
+      showOnPanel: async () => {
+        if (settings.values.mode === 'studio') return;
+        const before = JSON.parse(JSON.stringify(settings.values));
+        await applySettings(before, settings.update({ mode: 'studio' }));
+        // The main window shows the mode; tell it that it changed.
+        if (control && !control.isDestroyed()) control.webContents.reload();
+      },
+    });
+
     registerIpc();
     createControlWindow();
     createTray();
@@ -1835,6 +1859,8 @@ function shutdown() {
   if (!quitting) logToFile('stopped; clean shutdown');
   quitting = true;
   clearPending();
+  // Any draft still waiting to be written goes out now.
+  if (dashboards) dashboards.close();
   if (sensorTimer) clearInterval(sensorTimer);
   if (statusTimer) clearInterval(statusTimer);
   if (watchdogTimer) clearInterval(watchdogTimer);

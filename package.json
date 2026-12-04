@@ -9,6 +9,7 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "test:studio": "electron scripts/studio-uitest.js",
+    "test:app": "electron scripts/studio-apptest.js",
     "probe": "node src/probe.js",
     "descriptors": "node src/descriptors.js",
     "verify": "node src/verify.js",

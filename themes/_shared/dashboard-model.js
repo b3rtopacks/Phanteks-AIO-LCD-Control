@@ -440,7 +440,8 @@
     if (!checked || Object.keys(dashboard.assets).length >= MAX_ASSETS) {
       return { dashboard, id: null };
     }
-    const id = newId('asset');
+    // The app names a stored image by its content; anything else gets a new id.
+    const id = /^img-[0-9a-f]{64}$/.test(asset.id) ? asset.id : newId('asset');
     return { dashboard: { ...dashboard, assets: { ...dashboard.assets, [id]: checked } }, id };
   }
 

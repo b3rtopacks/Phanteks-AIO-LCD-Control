@@ -57,6 +57,7 @@
               <button class="seg" id="mode-theme" data-mode="theme">Theme</button>
               <button class="seg" id="mode-media" data-mode="media">Image / Video</button>
               <button class="seg" id="mode-web" data-mode="web" data-source="wallpaper">Wallpaper Engine</button>
+              <button class="seg" id="mode-studio" data-mode="studio">Studio</button>
             </div>
 
             <div class="panel" id="panel-theme">
@@ -64,6 +65,22 @@
                 <span class="key">Theme</span>
                 <select id="theme-select"></select>
               </label>
+            </div>
+
+            <div class="panel" id="panel-studio" hidden>
+              <div class="row">
+                <span class="key">Dashboard</span>
+                <div class="file-row">
+                  <span class="state" id="studio-state"></span>
+                  <button class="btn" id="btn-studio-show">Show applied dashboard</button>
+                </div>
+              </div>
+              <p class="hint">
+                Design in <strong>Dashboard Studio</strong> (top of this window)
+                and press <strong>Apply to LCD</strong>. It keeps running with
+                the Studio closed. Choosing a theme, file or wallpaper switches
+                away; your dashboards are kept.
+              </p>
             </div>
 
             <div class="panel" id="panel-media" hidden>

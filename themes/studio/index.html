@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src data:"
+    />
+    <title>Studio dashboard</title>
+    <style>
+      html, body { margin: 0; width: 1480px; height: 720px; overflow: hidden; background: #000; }
+      #stage.stale { opacity: 0.45; }
+      #empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+        font: 400 40px 'Segoe UI', sans-serif; color: #828b99; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="empty" hidden>No dashboard applied</div>
+    <script src="../_shared/dashboard-data.js"></script>
+    <script src="../_shared/dashboard-render.js"></script>
+    <script src="panel.js"></script>
+  </body>
+</html>

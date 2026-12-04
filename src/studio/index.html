@@ -30,14 +30,38 @@
       </div>
       <div class="group">
         <button id="btn-preview" aria-pressed="false" title="Hide editing controls">Preview</button>
-        <button class="primary" disabled title="Arrives with milestone 2C">Apply to LCD</button>
+        <button class="primary" id="btn-apply" disabled>Apply to LCD</button>
       </div>
     </header>
+
+    <nav class="manage" id="manage">
+      <div class="group">
+        <select id="dash-list" aria-label="Open dashboard"></select>
+        <button id="btn-save">Save</button>
+        <button id="btn-duplicate">Duplicate</button>
+        <button id="btn-delete">Delete</button>
+        <button id="btn-revert-saved" title="Discard edits since the last Save">Revert to saved</button>
+        <button id="btn-revert-lcd" title="Discard edits since the last Apply">Revert to LCD</button>
+      </div>
+      <div class="group">
+        <span class="badge" id="badge-saved"></span>
+        <span class="badge" id="badge-lcd"></span>
+        <label class="live" title="Show edits on the panel as you make them">
+          <input type="checkbox" id="live" /> Live LCD preview
+        </label>
+        <button id="btn-import">Import…</button>
+        <button id="btn-export">Export…</button>
+      </div>
+    </nav>
 
     <main class="panes">
       <aside class="pane left">
         <h2>Add element</h2>
         <div class="add" id="add-buttons"></div>
+        <div id="missing" hidden>
+          <h2>Sensors to reassign</h2>
+          <div id="missing-list"></div>
+        </div>
         <h2>Layers <small>top first</small></h2>
         <ul id="layers"></ul>
         <input id="image-file" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden />
@@ -60,7 +84,7 @@
     <footer class="statusbar">
       <span id="status">1480 × 720</span>
       <span id="notice" role="status"></span>
-      <span>Drafts are not saved yet — closing the app discards this design.</span>
+      <span id="draft-note">Preview only — nothing is stored.</span>
     </footer>
 
     <script src="../../themes/_shared/dashboard-model.js"></script>

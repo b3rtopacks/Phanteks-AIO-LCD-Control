@@ -9,6 +9,8 @@
 (function () {
   const M = window.DashboardModel;
   const D = window.DashboardData;
+  /** The app, when there is one. Without it the editor works but stores nothing. */
+  const app = window.studioBridge && window.studioBridge.open ? window.studioBridge : null;
   const el = (id) => document.getElementById(id);
   const ZOOMS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3];
   const HANDLES = [
@@ -30,6 +32,10 @@
   /** Latest sensor reading from the app; null until one arrives. */
   let feed = null;
   const history = new D.History();
+  /** The app keeps history while the Studio is closed; use that when it sends it. */
+  const appHistory = {
+    last: (binding, count) => ((feed.history && feed.history[binding]) || []).slice(-count),
+  };
 
   const selectedLayer = () => M.find(state.dashboard, state.selected);
 
@@ -42,7 +48,10 @@
   const change = (patch) => commit(M.updateLayer(state.dashboard, state.selected, patch));
 
   function paintStage() {
-    window.DashboardRender.render(el('stage'), state.dashboard, { feed, history });
+    window.DashboardRender.render(el('stage'), state.dashboard, {
+      feed,
+      history: feed && feed.history ? appHistory : history,
+    });
   }
 
   /** One sensor reading from the app: redraw what shows live data. */
@@ -54,6 +63,27 @@
     );
     paintStage();
     for (const select of el('props').querySelectorAll('select[data-binding]')) fillBinding(select);
+    paintMissing();
+  }
+
+  /** Elements pinned to a sensor this PC does not have, e.g. after an import. */
+  function paintMissing() {
+    const known = new Set(((feed && feed.sensors) || []).map((s) => `sensor:${s.key}`));
+    // With no sensors at all the monitor is off; that is not a reason to reassign.
+    const lost = known.size
+      ? state.dashboard.layers.filter(
+          (l) => (l.props.sensor || '').startsWith('sensor:') && !known.has(l.props.sensor))
+      : [];
+    el('missing').hidden = !lost.length;
+    const signature = lost.map((l) => `${l.id}:${l.name}`).join('|');
+    if (el('missing-list').dataset.signature === signature) return;
+    el('missing-list').dataset.signature = signature;
+    el('missing-list').replaceChildren(...lost.map((l) =>
+      actionButton(l.name, () => {
+        openSections.add('Data');
+        propsFor = undefined;
+        commit(state.dashboard, l.id);
+      })));
   }
 
   function paint() {
@@ -61,6 +91,8 @@
     paintSelection();
     paintLayers();
     paintProps();
+    paintMissing();
+    sync();
     if (document.activeElement !== el('dash-name')) el('dash-name').value = state.dashboard.name;
     const l = selectedLayer();
     el('status').textContent = l
@@ -574,10 +606,17 @@
     el('image-file').click();
   }
 
-  function takeImage(asset, purpose) {
+  async function takeImage(asset, purpose) {
+    if (app) {
+      // The app keeps its own copy and names it by content.
+      const id = await app.addAsset(asset);
+      if (!id || id.error) return false;
+      asset = { ...asset, id };
+    }
     if (purpose === 'example') {
       const example = window.DashboardExamples.gaugeExample(M, asset);
       if (!example) return false;
+      if (app) return show(await app.create(example));
       propsFor = undefined;
       commit(example, null);
       return true;
@@ -599,7 +638,7 @@
     if (!file) return;
     let ok = false;
     try {
-      ok = takeImage(await readImage(file), pending);
+      ok = await takeImage(await readImage(file), pending);
     } catch {
       ok = false;
     }
@@ -619,12 +658,15 @@
   );
 
   el('btn-example').addEventListener('click', () => {
-    if (state.dashboard.layers.length && !window.confirm('Discard this unsaved dashboard?')) return;
+    if (!app && state.dashboard.layers.length && !window.confirm('Discard this unsaved dashboard?')) {
+      return;
+    }
     pickImage('example');
   });
 
   el('dash-name').addEventListener('input', (e) => {
     state.dashboard = { ...state.dashboard, name: e.target.value.slice(0, 60) };
+    if (state.dashboard.name.trim()) sync();
   });
   el('dash-name').addEventListener('blur', () => {
     if (!state.dashboard.name.trim()) {
@@ -633,11 +675,113 @@
     paint();
   });
 
-  el('btn-new').addEventListener('click', () => {
+  el('btn-new').addEventListener('click', async () => {
+    if (app) return show(await app.create());
     if (state.dashboard.layers.length && !window.confirm('Discard this unsaved dashboard?')) return;
     propsFor = undefined;
     commit(M.createDashboard('My dashboard'), null);
   });
+  /* ---------- dashboards on disk ---------- */
+
+  /** The dashboard value last handed to the app. */
+  let sent = null;
+
+  /** Image bytes stay with the app; only their ids travel with an edit. */
+  const outgoing = () => ({
+    ...state.dashboard,
+    assets: Object.fromEntries(Object.entries(state.dashboard.assets)
+      .map(([id, { name, width, height }]) => [id, { name, width, height }])),
+  });
+
+  function report(result) {
+    const failed = !result || result.error;
+    if (result && result.error) el('notice').textContent = result.error;
+    return !failed;
+  }
+
+  function paintStatus(status, list) {
+    const badge = (id, text, attention) => {
+      el(id).textContent = text;
+      el(id).className = attention ? 'badge attention' : 'badge';
+    };
+    badge('badge-saved', status.unsaved ? 'Unsaved changes (draft kept)' : 'Saved', status.unsaved);
+    badge('badge-lcd', {
+      current: 'On the LCD', differs: 'LCD shows an older version', none: 'Not on the LCD',
+    }[status.lcd], status.lcd === 'differs');
+    el('btn-revert-saved').disabled = !status.unsaved;
+    el('btn-revert-lcd').disabled = status.lcd !== 'differs';
+    const select = el('dash-list');
+    select.replaceChildren(
+      ...list.map((d) => new Option(d.applied ? `${d.name}  (LCD)` : d.name, d.id)));
+    select.value = state.dashboard.id;
+  }
+
+  /** Every change goes to the app at once; it writes the draft shortly after. */
+  async function sync() {
+    if (!app || !sent || sent === state.dashboard) return;
+    sent = state.dashboard;
+    const mine = sent;
+    const result = await app.draft(outgoing());
+    // A newer edit or another dashboard supersedes this answer.
+    if (mine === state.dashboard && report(result)) paintStatus(result.status, result.list);
+  }
+
+  /** Load what the app opened, created, imported or reverted to. */
+  function show(result) {
+    if (!report(result)) return false;
+    state.dashboard = result.dashboard;
+    state.selected = null;
+    sent = result.dashboard;
+    propsFor = undefined;
+    el('live').checked = !!result.live;
+    el('notice').textContent = (result.warnings || []).join(' ');
+    paint();
+    paintStatus(result.status, result.list);
+    return true;
+  }
+
+  if (app) {
+    el('draft-note').textContent = 'Changes are kept automatically as a draft.';
+    el('btn-apply').disabled = false;
+    el('dash-list').addEventListener('change', async (e) => show(await app.open(e.target.value)));
+    el('btn-save').addEventListener('click', async () => {
+      if (show(await app.save(outgoing()))) el('notice').textContent = 'Saved.';
+    });
+    el('btn-duplicate').addEventListener('click', async () =>
+      show(await app.duplicate(state.dashboard.id)));
+    el('btn-delete').addEventListener('click', async () => {
+      if (!window.confirm(`Delete "${state.dashboard.name}"? This cannot be undone.`)) return;
+      show(await app.delete(state.dashboard.id));
+    });
+    const revert = async (to, what) => {
+      if (!window.confirm(`Discard your changes and go back to ${what}?`)) return;
+      show(await app.revert(state.dashboard.id, to));
+    };
+    el('btn-revert-saved').addEventListener('click', () => revert('saved', 'the last saved version'));
+    el('btn-revert-lcd').addEventListener('click', () => revert('applied', 'what the LCD shows'));
+    el('btn-apply').addEventListener('click', async () => {
+      const result = await app.apply(outgoing());
+      if (!report(result)) return;
+      paintStatus(result.status, result.list);
+      el('notice').textContent = 'Applied to the LCD.';
+    });
+    el('live').addEventListener('change', async (e) => {
+      e.target.checked = (await app.setLive(e.target.checked)) === true;
+    });
+    el('btn-import').addEventListener('click', async () => {
+      const result = await app.importDashboard();
+      if (result) show(result);
+    });
+    el('btn-export').addEventListener('click', async () => {
+      const result = await app.exportDashboard(outgoing());
+      if (result && report(result)) el('notice').textContent = `Exported ${result.file}.`;
+    });
+    // The app can end live preview itself, e.g. when this window is closed.
+    app.onLive((on) => { el('live').checked = on; });
+  } else {
+    el('manage').querySelectorAll('button, select, input').forEach((c) => { c.disabled = true; });
+  }
+
   el('btn-zoom-in').addEventListener('click', () => step(1));
   el('btn-zoom-out').addEventListener('click', () => step(-1));
   el('btn-fit').addEventListener('click', fit);
@@ -656,6 +800,8 @@
 
   paint();
   fit();
+
+  if (app) app.open().then(show);
 
   // The app already polls once a second; the Studio only listens to that.
   if (window.studioBridge) {

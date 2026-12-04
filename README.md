@@ -73,7 +73,7 @@ CPU temperature needs ring-0 access, so it comes from
 over localhost rather than from this app, which loads no driver and never runs
 elevated. It is entirely optional; every other readout works without it.
 
-## Dashboard Studio (in development)
+## Dashboard Studio
 
 Open it from the button at the top of the app window or from the tray menu.
 It edits a 1480 x 720 design made of layers: shapes, text, images (PNG, JPG,
@@ -83,11 +83,58 @@ LibreHardwareMonitor sensor, and shows live values. Ranges and warning
 thresholds are in the sensor's own unit (Celsius for temperatures).
 **Example…** builds a gauge dashboard on a picture you choose.
 
-Designs are **not saved yet** and **cannot be sent to the panel yet**.
+### Saving
+
+You can keep several dashboards. The second toolbar picks one and has **Save**,
+**Duplicate**, **Delete** and the two reverts; **New** makes another, and the
+name box renames. Edits are written as a draft as you work, so closing the
+Studio or the app loses nothing. Two badges show where you stand:
+
+| Version | Changes when | Go back to it with |
+|---|---|---|
+| Draft | you edit anything | |
+| Saved | you press **Save** | **Revert to saved** |
+| On the LCD | you press **Apply to LCD** | **Revert to LCD** |
+
+Apply does not Save, and Save does not change the panel. Deleting a dashboard
+leaves the copy on the LCD where it is.
+
+### On the panel
+
+**Apply to LCD** shows the design at its native size, without any editor
+controls, through the same capture path as the built-in themes. It keeps
+updating with the Studio closed and returns after a restart. Brightness,
+orientation and Rest Mode work as before. To go back to a theme, picture or
+video, choose it in the main window; **Studio** there brings the dashboard back.
+
+**Live LCD preview** (off by default) shows edits on the panel as you make them.
+Turning it off or closing the Studio restores what was there before.
+
+Graph history is collected by the app, so it grows with the Studio closed. It
+is held in memory and starts again when the app restarts.
+
+### Import and export
+
+**Export** writes one `.aiodash` file holding the design, its sensor bindings
+and its images. **Import** checks the file and adds it as a new dashboard,
+never over an existing one. A sensor this PC does not have is listed under
+**Sensors to reassign**. Only import files from people you trust to send you
+pictures.
+
+### Where it is kept
+
+In `%APPDATA%aio-lcddashboards`. Images are copied there, so the originals can
+be moved or deleted. Unused images are removed when the app starts.
+
+### Tests
 
 The data model and renderer are in `themes/_shared/dashboard-*.js`, shared so
-that the editor and the panel will draw with the same code. Tests: `npm test`,
-and `npm run test:studio` for the editor itself (no hardware involved).
+that the editor and the panel draw with the same code. None of these touch
+hardware:
+
+- `npm test`: model, widgets, storage, packages and settings
+- `npm run test:studio`: the editor, driven with real input
+- `npm run test:app`: the whole app with a fake panel, across a restart
 
 ## Diagnostic scripts
 
